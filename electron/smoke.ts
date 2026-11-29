@@ -12,7 +12,7 @@ import { BRAND } from '../shared/brand';
 import { openDocumentPath } from './files';
 import { setLoginPageOpener } from './sync';
 import { startMockServer } from './sync/mock-server';
-import { makeTestPdf } from './testPdf';
+import { makeLangplanPdf, makeTestPdf } from './testPdf';
 
 interface Ctx {
   win: BrowserWindow;
@@ -462,6 +462,135 @@ const pdf: Scenario = async (c) => {
   c.steps.push(`Gespeichert: notebooks/${nb.id}.json → assets/${assets[0]}`);
   await waitUntil(c, `!!document.querySelector('.cover-pdf canvas') && document.querySelector('.cover-pdf canvas').width > 10`, 'PDF-Cover in der Bibliothek gerendert', 10000);
   await screenshot(c, 'pdf-library');
+};
+
+/** Langplan (9000 pt breit): beim Hineinzoomen wird der sichtbare Ausschnitt in voller Auflösung nachgerendert. */
+const langplan: Scenario = async (c) => {
+  const file = path.join(c.outDir, 'Langplan.pdf');
+  fs.writeFileSync(file, makeLangplanPdf());
+  await waitFor(c, '[data-testid=library]');
+  await setFile(c, '[data-testid=library-pdf-file]', file);
+  await waitFor(c, '[data-testid=pdf-import-dialog]');
+  await waitUntil(c, `document.querySelectorAll('[data-testid=pdf-cell]').length === 1`, 'Dialog zeigt den Langplan', 15000);
+  await click(c, '[data-testid=pdf-import-confirm]');
+  await waitFor(c, '[data-testid=editor]', 10000);
+  await waitUntil(c, `(() => { const cv = document.querySelector('.page-sheet.is-pdf .pdf-page canvas'); return !!cv && cv.width > 10; })()`, 'Langplan gerendert', 15000);
+  const dpr = await js<number>(c, 'window.devicePixelRatio');
+  // Schärfe = Gerätepixel des Bildes pro angezeigtem Gerätepixel (1 = gestochen scharf)
+  const sharpness = (sel: string) =>
+    js<number | null>(c, `(() => { const cv = document.querySelector('${sel}'); if (!cv || getComputedStyle(cv).display === 'none') return null;
+      const r = cv.getBoundingClientRect(); return cv.width / (r.width * ${dpr}); })()`);
+  for (let i = 0; i < 12; i++) await click(c, '[data-testid=zoom-in]');
+  const zoom = Number(await js<string>(c, `document.querySelector('.stage').dataset.zoom`));
+  const base = (await sharpness('.page-sheet.is-pdf .pdf-page canvas:not(.pdf-detail)'))!;
+  await waitUntil(c, `(() => { const d = document.querySelector('[data-testid=pdf-detail]'); return !!d && getComputedStyle(d).display !== 'none'; })()`, 'scharfer Ausschnitt erscheint', 15000);
+  const detail = (await sharpness('[data-testid=pdf-detail]'))!;
+  assert(base < 0.5, `Gesamtbild allein wäre unscharf (Schärfe ${base.toFixed(2)})`);
+  assert(detail > 0.97 && detail < 1.05, `Ausschnitt in voller Auflösung (Schärfe ${detail.toFixed(3)})`);
+  // Ausschnitt deckt den sichtbaren Bereich ab
+  const covers = await js<boolean>(c, `(() => { const d = document.querySelector('[data-testid=pdf-detail]').getBoundingClientRect(); const s = document.querySelector('[data-testid=stage]').getBoundingClientRect(); const p = document.querySelector('.page-sheet.is-pdf').getBoundingClientRect();
+    const l = Math.max(s.left, p.left), t = Math.max(s.top, p.top), r = Math.min(s.right, p.right), b = Math.min(s.bottom, p.bottom); return d.left <= l + 1 && d.top <= t + 1 && d.right >= r - 1 && d.bottom >= b - 1; })()`);
+  assert(covers, 'Ausschnitt deckt den sichtbaren Bereich ab');
+  c.steps.push(`Zoom ${Math.round(zoom * 100)} %: Gesamtbild Schärfe ${base.toFixed(2)}, Ausschnitt ${detail.toFixed(3)}`);
+  await screenshot(c, 'langplan-zoom');
+  // Weiterscrollen → neuer Ausschnitt wird nachgerendert
+  await js(c, `document.querySelector('[data-testid=stage]').scrollLeft += 3000`);
+  await waitUntil(c, `(() => { const d = document.querySelector('[data-testid=pdf-detail]').getBoundingClientRect(); const s = document.querySelector('[data-testid=stage]').getBoundingClientRect(); return d.left <= s.left + 1 && d.right >= s.right - 1; })()`, 'Ausschnitt folgt dem Scrollen', 15000);
+  c.steps.push('Nach dem Scrollen wird der neue Ausschnitt scharf nachgerendert');
+  await screenshot(c, 'langplan-scrolled');
+};
+
+/** Frei verschiebbare Zeichenleiste: Einrasten an allen Rändern, immer sichtbar, Lage gemerkt. */
+const dock: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  await createNotebook(c, 'Leiste', 'squared', false);
+  await waitFor(c, '[data-testid=editor]');
+  await waitFor(c, '[data-testid=tool-dock]');
+  await key(c, 'p');
+  type Info = { side: string; vertical: boolean; inside: boolean; d: number[]; s: number[] };
+  const info = () =>
+    js<Info>(c, `(() => { const d = document.querySelector('[data-testid=tool-dock]'); const a = document.querySelector('.stage-area').getBoundingClientRect(); const r = d.getBoundingClientRect();
+      return { side: d.dataset.side, vertical: d.classList.contains('vertical'), inside: r.left >= a.left - 0.5 && r.top >= a.top - 0.5 && r.right <= a.right + 0.5 && r.bottom <= a.bottom + 0.5,
+        d: [r.left, r.top, r.right, r.bottom].map(Math.round), s: [a.left, a.top, a.right, a.bottom].map(Math.round) }; })()`);
+  const grip = () => js<number[]>(c, `(() => { const r = document.querySelector('[data-testid=tool-dock-grip]').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
+  const moveTo = async (x: number, y: number) => {
+    const [gx, gy] = await grip();
+    await drag(c, Array.from({ length: 17 }, (_, i) => [Math.round(gx + ((x - gx) * i) / 16), Math.round(gy + ((y - gy) * i) / 16)] as [number, number]));
+    await sleep(150);
+    return info();
+  };
+  const i0 = await info();
+  assert(i0.side === 'top' && !i0.vertical && i0.inside, `Start: oben waagerecht (${JSON.stringify(i0)})`);
+  const [L, T, R, B] = i0.s;
+
+  const ib = await moveTo((L + R) / 2, B - 10);
+  assert(ib.side === 'bottom' && !ib.vertical && ib.inside && Math.abs(ib.d[3] - (B - 8)) <= 2, `unten eingerastet (${JSON.stringify(ib)})`);
+  // Farb-Popover öffnet über der Leiste
+  await click(c, '[data-testid=color-0]');
+  await click(c, '[data-testid=color-0]');
+  await waitFor(c, '[data-testid=color-popover]');
+  const popBottom = await js<number>(c, `document.querySelector('[data-testid=color-popover]').getBoundingClientRect().bottom`);
+  assert(popBottom <= ib.d[1], `Farbwähler öffnet über der unteren Leiste (${Math.round(popBottom)} ≤ ${ib.d[1]})`);
+  await key(c, 'Escape');
+  await screenshot(c, 'dock-bottom');
+  c.steps.push('Unten eingerastet, Farbwähler öffnet nach oben');
+
+  const il = await moveTo(L + 12, (T + B) / 2);
+  assert(il.side === 'left' && il.vertical && il.inside && Math.abs(il.d[0] - (L + 8)) <= 2, `links senkrecht eingerastet (${JSON.stringify(il)})`);
+  await click(c, '[data-testid=dash-style]');
+  await waitFor(c, '[data-testid=dash-popover]');
+  const popLeft = await js<number>(c, `document.querySelector('[data-testid=dash-popover]').getBoundingClientRect().left`);
+  assert(popLeft >= il.d[2], `Linienstil-Menü öffnet rechts neben der Leiste`);
+  await click(c, '[data-testid=dash-dashed]');
+  await screenshot(c, 'dock-left');
+  c.steps.push('Links senkrecht eingerastet, Menüs öffnen nach rechts, Linienstil gewählt');
+
+  const ir = await moveTo(R - 10, (T + B) / 2);
+  assert(ir.side === 'right' && ir.vertical && ir.inside && Math.abs(ir.d[2] - (R - 8)) <= 2, `rechts eingerastet (${JSON.stringify(ir)})`);
+  c.steps.push('Rechts senkrecht eingerastet');
+
+  const ifr = await moveTo((L + R) / 2, (T + B) / 2);
+  assert(ifr.side === 'free' && ifr.inside, `frei in der Mitte abgelegt (${JSON.stringify(ifr)})`);
+  // weit aus dem Fenster ziehen → bleibt sichtbar
+  const io = await moveTo(R + 400, B + 400);
+  assert(io.inside, `bleibt beim Ziehen über den Rand vollständig sichtbar (${JSON.stringify(io)})`);
+  c.steps.push(`Frei abgelegt; über den Rand gezogen bleibt sie sichtbar (${io.side})`);
+
+  // Zeichnen funktioniert weiter, Leiste blockiert nur ihre eigene Fläche
+  await moveTo((L + R) / 2, B - 10);
+  const before = await strokeCount(c);
+  const cx = Math.round((L + R) / 2);
+  const cy = Math.round((T + B) / 2);
+  await drag(c, Array.from({ length: 20 }, (_, i) => [cx - 100 + i * 10, cy] as [number, number]));
+  assert((await strokeCount(c)) === before + 1, 'Zeichnen auf der Seite klappt weiter');
+
+  // Fenster verkleinern → Leiste bleibt im Bereich
+  const win = c.win.getBounds();
+  c.win.setBounds({ ...win, width: 900, height: 600 });
+  await sleep(500);
+  const ismall = await info();
+  assert(ismall.inside && ismall.side === 'bottom', `nach Verkleinern weiterhin unten und sichtbar (${JSON.stringify(ismall)})`);
+  await screenshot(c, 'dock-small-window');
+  c.win.setBounds(win);
+  await sleep(400);
+  c.steps.push('Fenster verkleinert: Leiste bleibt sichtbar unten');
+
+  // Lage wird gemerkt
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  await click(c, '[data-testid=item-notebook] [data-testid=item-open]');
+  await waitFor(c, '[data-testid=tool-dock]');
+  await sleep(300);
+  assert((await info()).side === 'bottom', 'Lage nach Neustart gemerkt');
+  // Doppelklick auf den Griff → zurück nach oben
+  const [gx, gy] = await grip();
+  c.wc.sendInputEvent({ type: 'mouseDown', x: gx, y: gy, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: gx, y: gy, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseDown', x: gx, y: gy, button: 'left', clickCount: 2 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: gx, y: gy, button: 'left', clickCount: 2 });
+  await sleep(300);
+  assert((await info()).side === 'top', 'Doppelklick auf den Griff setzt nach oben zurück');
+  c.steps.push('Lage nach Neustart gemerkt, Doppelklick → oben');
 };
 
 /** Nextcloud-SSO (Login Flow v2) gegen den Mock: Login-Name ≠ Benutzer-ID, danach echter Sync und Trennen (Widerruf). */
@@ -1366,7 +1495,7 @@ const cloudSyncScenario: Scenario = async (c) => {
   fs.rmSync(drive, { recursive: true, force: true });
 };
 
-const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario };
+const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario };
 
 export function registerScenario(name: string, fn: Scenario) {
   scenarios[name] = fn;

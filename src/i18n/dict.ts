@@ -292,6 +292,13 @@ export const DICT: Record<string, [string, string, string, string]> = {
   "Spur": ["Trail", "Estela", "Scia", "Traînée"],
   "verblasst nach 2 s · wird nicht gespeichert": ["fades after 2 s · not saved", "se desvanece tras 2 s · no se guarda", "svanisce dopo 2 s · non viene salvato", "s’estompe après 2 s · non enregistré"],
   "Auf die Seite tippen, um einen Kommentar zu setzen": ["Tap the page to place a comment", "Toca la página para añadir un comentario", "Tocca la pagina per inserire un commento", "Touchez la page pour placer un commentaire"],
+  "Zeichenleiste": ["Drawing toolbar", "Barra de dibujo", "Barra di disegno", "Barre de dessin"],
+  "Leiste verschieben – an einen Rand ziehen zum Einrasten · Doppelklick: zurück nach oben": [
+    "Move toolbar – drag to an edge to dock · Double-click: back to top",
+    "Mover la barra – arrástrala a un borde para acoplarla · Doble clic: volver arriba",
+    "Sposta la barra – trascinala su un bordo per agganciarla · Doppio clic: torna in alto",
+    "Déplacer la barre – faites-la glisser vers un bord pour l’ancrer · Double-clic : retour en haut",
+  ],
   "Werkzeug-Optionen": ["Tool options", "Opciones de herramienta", "Opzioni strumento", "Options de l’outil"],
   "Mit Finger zeichnen": ["Draw with finger", "Dibujar con el dedo", "Disegna con il dito", "Dessiner au doigt"],
   "Mit Finger zeichnen: an": ["Draw with finger: on", "Dibujar con el dedo: activado", "Disegna con il dito: attivo", "Dessiner au doigt : activé"],

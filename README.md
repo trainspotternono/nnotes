@@ -61,7 +61,8 @@ npm run setup      # lädt das Electron-Binary (npm 11 führt Install-Skripte ni
 
 - **Bibliothek:** „Neu“ → Notizbuch/Ordner (Strg+N / Strg+Umschalt+N); Rechtsklick oder „…“ auf einer Karte → Umbenennen, Farbe/Umschlag, Bewegen, Duplizieren, Favorit, Papierkorb; Suche mit Strg+F (rekursiv).
 - **Editor:** Seitenleiste (Rechtsklick auf Seite: einfügen, duplizieren, verschieben, Vorlage, leeren, löschen); Zoom mit Strg+Mausrad / Touchpad-Pinch / Strg+Plus/Minus / Strg+0 (Seitenbreite); Verschieben mit Mausrad, mittlerer Maustaste, Leertaste + Ziehen oder einem Finger; Pinch mit zwei Fingern; „…“ → vertikal/horizontal scrollen, Gehe zu Seite.
-- **Werkzeuge** (Werkzeugleiste, zweite Zeile; aktives Werkzeug erneut klicken = Optionen):
+- **Zeichenleiste** (Werkzeuge, Farben, Stärke, Linienstil …) schwebt über der Seite und ist frei verschiebbar: am Griff ⠿ ziehen (Maus, Stift oder Finger). Nahe am Rand rastet sie ein – **oben/unten waagerecht, links/rechts senkrecht** (zweispaltig) – oder bleibt frei schwebend liegen. Sie bleibt immer vollständig sichtbar (auch beim Verkleinern des Fensters), die Lage wird gemerkt; **Doppelklick auf den Griff** = zurück nach oben. Menüs (Farbe, Linienstil, Optionen) öffnen jeweils zur Seitenmitte hin. Rückgängig/Wiederholen, „Auswählen“, Zoom und Seiten-Aktionen bleiben fest in der Leiste oben.
+- **Werkzeuge** (Zeichenleiste; aktives Werkzeug erneut klicken = Optionen):
 
 | Taste | Werkzeug | Kontext-Einstellungen |
 |---|---|---|
@@ -121,6 +122,7 @@ Seitenleiste „Ordner“: „+“ = neuer Ordner; Rechtsklick/„…“ auf ein
 - **Seitenauswahl:** Vorschauen anklicken oder Bereich eingeben (`1-3, 5, 8-`; leer = alle).
 - Jede PDF-Seite wird eine Notizbuchseite in Originalgröße; Stift, Textmarker, Formen, Text, Radierer, Lasso und Kommentare funktionieren darauf wie auf Papier.
 - **Rendering:** pdf.js (lokal, eigener Worker). Nur sichtbare Seiten werden gerendert, Auflösung in √2-Stufen passend zum Zoom (max. 4096 px), LRU-Cache; pdf.js wird erst bei der ersten PDF geladen.
+- **Gestochen scharf beim Zoomen:** Reicht das Gesamtbild nicht (starker Zoom oder sehr große Seiten wie Langpläne/Bildfahrpläne), wird kurz nach dem Zoomen/Scrollen zusätzlich **nur der sichtbare Ausschnitt** in voller Bildschirmauflösung nachgerendert (inkl. gedrehter Seiten). Bis dahin bleibt das bisherige Bild sichtbar.
 - **Speicherort:** Die PDF liegt einmalig unter `%APPDATA%\pNotes\library\assets\<SHA-1>.pdf`; die Seiten in `notebooks\<id>.json` verweisen nur darauf (`pdf: { asset, page }`) und enthalten die Anmerkungen. Gleiche Datei = gleiche ID (keine Duplikate). Der Nextcloud-Sync überträgt die PDFs nach `<Zielordner>/assets/`.
 
 ## Windows-EXE

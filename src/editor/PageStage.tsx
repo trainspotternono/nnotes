@@ -2,6 +2,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import type { Page, PaperColor } from '../../shared/types';
 import { PaperBackground } from '../paper/PaperBackground';
 import { PdfCanvas } from '../pdf/PdfCanvas';
+import type { PdfRegion } from '../pdf/pdf';
 import {
   clampZoom, computeLayout, contentOffset, fitZoom, nearestPage, pageAt, screenToDoc, scrollForAnchor, visiblePages,
   type Layout, type PageRect, type ScrollDirection,
@@ -487,6 +488,7 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
                 rotation={pages[p.index].rotation ?? 0}
                 paperColor={paperColor}
                 visible={visible.has(p.index)}
+                pdfView={pages[p.index].pdf && visible.has(p.index) ? pdfViewOf(p, viewDoc, pages[p.index].rotation ?? 0) : null}
               />
             ))}
         </div>
@@ -511,6 +513,7 @@ const PageSheet = memo(function PageSheet({
   rotation,
   paperColor,
   visible,
+  pdfView,
 }: {
   rect: PageRect;
   left: number;
@@ -521,6 +524,8 @@ const PageSheet = memo(function PageSheet({
   rotation: number;
   paperColor: PaperColor;
   visible: boolean;
+  /** sichtbarer Teil der PDF-Seite in pt (unverdrehte Koordinaten), null = nicht sichtbar */
+  pdfView: PdfRegion | null;
 }) {
   const cssW = rect.w * zoom;
   // Hintergrund in unverdrehter Größe, per CSS gedreht (Inhalte liegen bereits in der gedrehten Lage)
@@ -532,7 +537,7 @@ const PageSheet = memo(function PageSheet({
       <RotatedBackground rotation={rotation} baseW={bw * zoom} baseH={bh * zoom}>
         {pdf ? (
           // PDF-Seite: nur sichtbare Seiten werden gerendert (lazy), Auflösung folgt dem Zoom in Stufen
-          <PdfCanvas pdf={pdf} pageW={bw} pageH={bh} cssWidth={bw * zoom} active={visible} />
+          <PdfCanvas pdf={pdf} pageW={bw} pageH={bh} cssWidth={bw * zoom} active={visible} view={pdfView} />
         ) : visible ? (
           <PaperBackground template={template} paperColor={paperColor} width={bw} height={bh} style={{ width: '100%', height: '100%', display: 'block' }} />
         ) : (
@@ -557,4 +562,30 @@ export function RotatedBackground({ rotation, baseW, baseH, children }: { rotati
       {children}
     </div>
   );
+}
+
+/**
+ * Sichtbarer Teil einer Seite (Dokumentkoordinaten → unverdrehte Seitenkoordinaten in pt),
+ * für den scharfen PDF-Ausschnitt. null = Seite nicht im Bild.
+ */
+export function pdfViewOf(rect: { x: number; y: number; w: number; h: number }, view: { x: number; y: number; w: number; h: number }, rotation: number): PdfRegion | null {
+  const x0 = Math.max(0, view.x - rect.x);
+  const y0 = Math.max(0, view.y - rect.y);
+  const x1 = Math.min(rect.w, view.x + view.w - rect.x);
+  const y1 = Math.min(rect.h, view.y + view.h - rect.y);
+  if (x1 <= x0 || y1 <= y0) return null;
+  const odd = rotation === 90 || rotation === 270;
+  const bw = odd ? rect.h : rect.w;
+  const bh = odd ? rect.w : rect.h;
+  // Umkehrung der CSS-Drehung (im Uhrzeigersinn um die Mitte)
+  switch (rotation) {
+    case 90: // Seite (px,py) = (bh − by, bx)
+      return { x: y0, y: bh - x1, w: y1 - y0, h: x1 - x0 };
+    case 180:
+      return { x: bw - x1, y: bh - y1, w: x1 - x0, h: y1 - y0 };
+    case 270: // Seite (px,py) = (by, bw − bx)
+      return { x: bw - y1, y: x0, w: y1 - y0, h: x1 - x0 };
+    default:
+      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
 }

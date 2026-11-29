@@ -34,6 +34,7 @@ import * as P from './pages';
 import { createUiStore, useUi } from './store';
 import { Thumbnails } from './Thumbnails';
 import { TOOL_KEYS, ToolPalette } from './ToolPalette';
+import { ToolDock } from './ToolDock';
 import { StylusIndicator, useStylusMode } from './StylusIndicator';
 import { ClearPageDialog } from './ClearPageDialog';
 import { UiLayer, type UiLayerHandle } from './UiLayer';
@@ -782,30 +783,6 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
           <MousePointer2 size={17} strokeWidth={1.8} />
           <span>{t('Auswählen')}</span>
         </button>
-        <div className="toolbar-sep" />
-        <ToolPalette
-          tools={tools}
-          setTools={setTools}
-          stylusTool={stylusTool}
-          actions={{
-            onClearPage: () => setClearIndex(current),
-            onSelectAll: selectAll,
-            onInsertImage: () => fileInput.current?.click(),
-            onInsertSticker: (emoji) => {
-              const c = visibleCenter();
-              insertImageObj(makeImageObj(renderSticker(emoji), 256, 256, pageSizeAt(c.pageIndex), c, true), c.pageIndex);
-            },
-            onCrop: () => selectionActions?.onCrop?.(),
-            canCrop: !!selectionActions?.onCrop,
-            onTextStyle,
-            commentsOpen: ui.commentsOpen,
-            openComments,
-            onToggleComments: () => store.set((s) => ({ commentsOpen: !s.commentsOpen })),
-            onEngraveText: engraveEditedText,
-            canEngraveText: !!ui.textEdit,
-          }}
-        />
-        <DualChips tools={tools} setTools={setTools} />
 
         <div className="toolbar-spacer" />
 
@@ -857,28 +834,56 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
             onMove={(from, to) => apply((p) => P.movePage(p, from, to))}
           />
         )}
-        {pages ? (
-          <PageStage
-            ref={stage}
-            pages={pages}
-            sizes={sizes}
-            paperColor={meta.paperColor}
-            direction={direction}
-            onView={onView}
-            ink={engine}
-            onViewport={onViewport}
-            cursor={cursorFor(shownTools, view.zoom)}
-            overlay={
-              <>
-                <InkLayer ref={inkLayer} pages={pages} hidden={hidden} darkPaper={meta.paperColor === 'dark'} />
-                <UiLayer ref={uiLayer} pages={pages} store={store} laser={laser.current} laserColor={tools.laser.color} />
-              </>
-            }
-            renderOverlay={renderOverlay}
-          />
-        ) : (
-          <div className="stage stage-loading" />
-        )}
+        {/* Bearbeitungsbereich mit frei verschiebbarer Zeichenleiste */}
+        <div className="stage-area">
+          {pages ? (
+            <PageStage
+              ref={stage}
+              pages={pages}
+              sizes={sizes}
+              paperColor={meta.paperColor}
+              direction={direction}
+              onView={onView}
+              ink={engine}
+              onViewport={onViewport}
+              cursor={cursorFor(shownTools, view.zoom)}
+              overlay={
+                <>
+                  <InkLayer ref={inkLayer} pages={pages} hidden={hidden} darkPaper={meta.paperColor === 'dark'} />
+                  <UiLayer ref={uiLayer} pages={pages} store={store} laser={laser.current} laserColor={tools.laser.color} />
+                </>
+              }
+              renderOverlay={renderOverlay}
+            />
+          ) : (
+            <div className="stage stage-loading" />
+          )}
+          <ToolDock largeUi={tools.touch.largeUi}>
+            <ToolPalette
+              tools={tools}
+              setTools={setTools}
+              stylusTool={stylusTool}
+              actions={{
+                onClearPage: () => setClearIndex(current),
+                onSelectAll: selectAll,
+                onInsertImage: () => fileInput.current?.click(),
+                onInsertSticker: (emoji) => {
+                  const c = visibleCenter();
+                  insertImageObj(makeImageObj(renderSticker(emoji), 256, 256, pageSizeAt(c.pageIndex), c, true), c.pageIndex);
+                },
+                onCrop: () => selectionActions?.onCrop?.(),
+                canCrop: !!selectionActions?.onCrop,
+                onTextStyle,
+                commentsOpen: ui.commentsOpen,
+                openComments,
+                onToggleComments: () => store.set((s) => ({ commentsOpen: !s.commentsOpen })),
+                onEngraveText: engraveEditedText,
+                canEngraveText: !!ui.textEdit,
+              }}
+            />
+            <DualChips tools={tools} setTools={setTools} />
+          </ToolDock>
+        </div>
         {ui.commentsOpen && pages && (
           <CommentsPanel
             pages={pages}

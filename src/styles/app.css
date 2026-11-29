@@ -1445,7 +1445,8 @@ input {
   height: 34px;
   min-width: 200px;
 }
-.toolbar .segmented button {
+.toolbar .segmented button,
+.tool-dock .segmented button {
   height: 26px;
   padding: 0 10px;
   font-size: 13px;
@@ -1506,6 +1507,12 @@ input {
   display: block;
   width: 100%;
   height: 100%;
+}
+/* Scharfer Ausschnitt beim starken Zoomen; Lage/Größe setzt PdfCanvas inline (in % der Seite) */
+.pdf-page canvas.pdf-detail {
+  position: absolute;
+  display: none;
+  pointer-events: none;
 }
 .pdf-error {
   position: absolute;
@@ -1909,7 +1916,8 @@ input {
   color: var(--toolbar-label-active);
   box-shadow: var(--shadow-1);
 }
-.toolbar .icon-btn.active {
+.toolbar .icon-btn.active,
+.tool-dock .icon-btn.active {
   color: var(--accent);
   background: var(--accent-tint);
 }
@@ -2447,6 +2455,7 @@ input {
 
 /* Große Bedienelemente (Touch-Display) */
 .editor.touch-large .toolbar,
+.editor.touch-large .tool-dock-inner,
 .editor.touch-large .editor-nav {
   zoom: 1.3;
 }
@@ -2475,7 +2484,8 @@ input {
 }
 @media (max-width: 1500px) {
   .dual-chip > span:last-child,
-  .toolbar .tool-hint {
+  .toolbar .tool-hint,
+  .tool-dock .tool-hint {
     display: none;
   }
   .dual-chip {
@@ -2706,4 +2716,98 @@ input {
 .sync-path-row .input {
   flex: 1;
   min-width: 0;
+}
+
+/* ---------------------------------------------------------------- Frei verschiebbare Zeichenleiste */
+.stage-area {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.tool-dock {
+  position: absolute;
+  z-index: 6;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  display: flex;
+  border-radius: var(--radius-l);
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-2);
+  transition: box-shadow 0.15s;
+  touch-action: none;
+}
+.tool-dock.dragging {
+  box-shadow: var(--shadow-2), 0 0 0 2px var(--accent);
+  opacity: 0.96;
+}
+.tool-dock-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px var(--space-2) 4px 2px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.tool-dock-inner > * {
+  flex-shrink: 0;
+}
+.tool-dock-grip {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 32px;
+  border-radius: var(--radius-s);
+  color: var(--label-3);
+  cursor: grab;
+  touch-action: none;
+}
+.tool-dock-grip:hover {
+  background: var(--fill-hover);
+  color: var(--label-1);
+}
+.tool-dock.dragging .tool-dock-grip {
+  cursor: grabbing;
+}
+/* Senkrecht (links/rechts angedockt) */
+.tool-dock.vertical .tool-dock-inner {
+  flex-direction: column;
+  padding: 2px 4px var(--space-2);
+}
+.tool-dock.vertical .tool-dock-grip {
+  width: 32px;
+  height: 20px;
+}
+/* Gruppen zweispaltig, damit die Leiste auch auf flachen Bildschirmen ohne Scrollen passt */
+.tool-dock.vertical .toolbar-group {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-items: center;
+}
+.tool-dock.vertical .segmented {
+  flex-direction: column;
+}
+.tool-dock.vertical .toolbar-sep {
+  width: 22px;
+  height: 1px;
+  margin: var(--space-1) 0;
+}
+.tool-dock.vertical .tool-hint,
+.tool-dock.vertical .dual-chip > span:last-child {
+  display: none;
+}
+.tool-dock.vertical .btn-sm,
+.tool-dock.vertical .chip {
+  max-width: 120px;
+  white-space: normal;
+  height: auto;
+  min-height: 30px;
+  text-align: center;
+}
+.tool-dock.vertical .select {
+  max-width: 110px;
 }

@@ -247,17 +247,50 @@ export function useMenu() {
 }
 
 /** Frei gestaltbares Popover unter einem Element. */
+/** Bevorzugte Seite für Popover (z. B. über einer unten angedockten Leiste, neben einer seitlichen). */
+export const PopoverSide = createContext<{ side: 'bottom' | 'top' | 'left' | 'right'; /** Leiste, an deren Kante das Popover ansetzt */ edge?: () => DOMRect | null }>({ side: 'bottom' });
+
+/** Anker auf die Kante der Leiste erweitern (Popover überdeckt die Leiste nicht). */
+function edgeAnchor(anchor: DOMRect, side: 'bottom' | 'top' | 'left' | 'right', edge: DOMRect | null | undefined): DOMRect {
+  if (!edge) return anchor;
+  const vertical = side === 'left' || side === 'right';
+  const left = vertical ? edge.left : anchor.left;
+  const right = vertical ? edge.right : anchor.right;
+  const top = vertical ? anchor.top : edge.top;
+  const bottom = vertical ? anchor.bottom : edge.bottom;
+  return { left, right, top, bottom, x: left, y: top, width: right - left, height: bottom - top } as DOMRect;
+}
+
+/** Popover-Position: bevorzugte Seite, bei Platzmangel Gegenseite, immer im Fenster. */
+export function placePopover(anchor: DOMRect, w: number, h: number, side: 'bottom' | 'top' | 'left' | 'right', vw: number, vh: number): { left: number; top: number } {
+  const M = 8;
+  const GAP = 6;
+  let left: number;
+  let top: number;
+  if (side === 'left' || side === 'right') {
+    const right = anchor.right + GAP;
+    const leftSide = anchor.left - GAP - w;
+    left = side === 'right' ? (right + w <= vw - M || leftSide < M ? right : leftSide) : leftSide >= M || right + w > vw - M ? leftSide : right;
+    top = anchor.top + anchor.height / 2 - h / 2;
+  } else {
+    const below = anchor.bottom + GAP;
+    const above = anchor.top - GAP - h;
+    top = side === 'bottom' ? (below + h <= vh - M || above < M ? below : above) : above >= M || below + h > vh - M ? above : below;
+    left = anchor.left + anchor.width / 2 - w / 2;
+  }
+  return { left: Math.max(M, Math.min(left, vw - w - M)), top: Math.max(M, Math.min(top, vh - h - M)) };
+}
+
 export function Popover({ anchor, onClose, children, testId }: { anchor: DOMRect; onClose: () => void; children: ReactNode; testId?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { side, edge } = useContext(PopoverSide);
   const [pos, setPos] = useState({ left: anchor.left, top: anchor.bottom + 6 });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    let left = anchor.left + anchor.width / 2 - r.width / 2;
-    left = Math.max(8, Math.min(left, window.innerWidth - r.width - 8));
-    setPos({ left, top: anchor.bottom + 6 });
-  }, [anchor]);
+    setPos(placePopover(edgeAnchor(anchor, side, edge?.()), r.width, r.height, side, window.innerWidth, window.innerHeight));
+  }, [anchor, side, edge]);
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();

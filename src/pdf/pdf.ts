@@ -5,8 +5,10 @@
  *    neueste Anfrage zuerst), abbrechbar beim Wegscrollen
  *  - Auflösung in √2-Stufen (beim Zoomen wird nicht bei jedem Schritt neu gerendert),
  *    begrenzt auf 4096 px Kantenlänge; LRU-Cache mit Pixelbudget
+ *  - reicht das (starker Zoom, Langpläne), wird zusätzlich nur der sichtbare Ausschnitt in
+ *    voller Bildschirmauflösung gerendert (renderPdfRegion)
  */
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { api } from '../lib/api';
 import { t } from '../i18n';
@@ -138,7 +140,8 @@ interface Job {
 const queue: Job[] = [];
 let active = 0;
 const CONCURRENCY = 2;
-const inflight = new Map<string, { promise: Promise<HTMLCanvasElement>; waiters: number; cancel: () => void }>();
+const inflight = new Map<string, Inflight>();
+type RenderParams = Parameters<PDFPageProxy['render']>[0];
 
 function pump() {
   while (active < CONCURRENCY && queue.length) {
@@ -151,14 +154,24 @@ function pump() {
   }
 }
 
+interface Inflight {
+  promise: Promise<HTMLCanvasElement>;
+  waiters: number;
+  cancel: () => void;
+}
+
 /**
- * Rendert eine PDF-Seite im gegebenen Maßstab (gecacht, dedupliziert).
+ * Stellt einen Render-Auftrag in die Warteschlange (dedupliziert über `key`).
  * Abbruch über `signal`: hängt niemand mehr an der Anfrage, wird das Rendern gestoppt.
  */
-export function renderPdfPage(asset: string, page: number, scale: number, signal: AbortSignal): Promise<HTMLCanvasElement> {
-  const key = `${asset}:${page}:${scale.toFixed(4)}`;
-  const hit = cacheGet(key);
-  if (hit) return Promise.resolve(hit);
+function schedule(
+  key: string,
+  asset: string,
+  page: number,
+  draw: (p: PDFPageProxy) => { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; params: Omit<RenderParams, 'canvasContext' | 'canvas'> },
+  cacheIt: boolean,
+  signal: AbortSignal,
+): Promise<HTMLCanvasElement> {
   let entry = inflight.get(key);
   if (!entry) {
     let cancelled = false;
@@ -172,18 +185,15 @@ export function renderPdfPage(asset: string, page: number, scale: number, signal
           try {
             const doc = await loadPdf(asset);
             const p = await doc.getPage(page);
-            const viewport = p.getViewport({ scale });
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.floor(viewport.width));
-            canvas.height = Math.max(1, Math.floor(viewport.height));
-            const ctx = canvas.getContext('2d', { alpha: false })!;
+            if (cancelled) throw new DOMException('abgebrochen', 'AbortError');
+            const { canvas, ctx, params } = draw(p);
             ctx.fillStyle = PDF_PAPER; // Papier der PDF selbst (Dokumentinhalt)
             ctx.fillRect(0, 0, canvas.width, canvas.height);
-            const t = p.render({ canvasContext: ctx, viewport, canvas });
+            const t = p.render({ ...params, canvasContext: ctx, canvas });
             task = t;
             await t.promise;
             if (cancelled) throw new DOMException('abgebrochen', 'AbortError');
-            cachePut(key, canvas);
+            if (cacheIt) cachePut(key, canvas);
             resolve(canvas);
           } catch (err) {
             reject(err);
@@ -222,4 +232,100 @@ export function renderPdfPage(asset: string, page: number, scale: number, signal
     { once: true },
   );
   return e.promise;
+}
+
+function newCanvas(w: number, h: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.floor(w));
+  canvas.height = Math.max(1, Math.floor(h));
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  return { canvas, ctx };
+}
+
+/**
+ * Rendert eine PDF-Seite im gegebenen Maßstab (gecacht, dedupliziert).
+ * Abbruch über `signal`: hängt niemand mehr an der Anfrage, wird das Rendern gestoppt.
+ */
+export function renderPdfPage(asset: string, page: number, scale: number, signal: AbortSignal): Promise<HTMLCanvasElement> {
+  const key = `${asset}:${page}:${scale.toFixed(4)}`;
+  const hit = cacheGet(key);
+  if (hit) return Promise.resolve(hit);
+  return schedule(
+    key,
+    asset,
+    page,
+    (p) => {
+      const viewport = p.getViewport({ scale });
+      return { ...newCanvas(viewport.width, viewport.height), params: { viewport } };
+    },
+    true,
+    signal,
+  );
+}
+
+/** Ausschnitt einer Seite in pt (unverdrehte Seitenkoordinaten). */
+export interface PdfRegion {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Größte Kantenlänge / Fläche eines Detail-Ausschnitts (Chromium-Canvas-Grenzen mit Reserve). */
+export const MAX_DETAIL_EDGE = 12_000;
+export const MAX_DETAIL_PIXELS = 40_000_000;
+
+/**
+ * Rendert nur einen Ausschnitt der Seite in hoher Auflösung (für starkes Hineinzoomen bzw.
+ * sehr große Seiten wie Langpläne, deren Gesamtbild auf MAX_RENDER_EDGE begrenzt ist).
+ * Nicht gecacht – der Ausschnitt ändert sich mit jedem Scrollen.
+ */
+export function renderPdfRegion(asset: string, page: number, scale: number, region: PdfRegion, signal: AbortSignal): Promise<HTMLCanvasElement> {
+  const key = `${asset}:${page}:${scale.toFixed(4)}:R${region.x.toFixed(2)},${region.y.toFixed(2)},${region.w.toFixed(2)},${region.h.toFixed(2)}`;
+  return schedule(
+    key,
+    asset,
+    page,
+    (p) => {
+      const viewport = p.getViewport({ scale });
+      // Seite um den Ausschnitt-Ursprung verschieben; alles außerhalb des Canvas wird von pdf.js weggeclippt
+      const transform = [1, 0, 0, 1, -region.x * scale, -region.y * scale];
+      return { ...newCanvas(Math.ceil(region.w * scale), Math.ceil(region.h * scale)), params: { viewport, transform } };
+    },
+    false,
+    signal,
+  );
+}
+
+/** Benötigter Render-Maßstab (Gerätepixel pro pt) für die angezeigte Breite. */
+export function neededScale(cssWidth: number, pageW: number, dpr = window.devicePixelRatio || 1): number {
+  return Math.max(0.1, (cssWidth * dpr) / pageW);
+}
+
+/**
+ * Detail-Ausschnitt um den sichtbaren Bereich (mit Rand fürs Scrollen), auf die Seite begrenzt
+ * und so verkleinert, dass er die Canvas-Grenzen einhält. null = kein sichtbarer Teil.
+ */
+export function detailRegion(view: PdfRegion, pageW: number, pageH: number, scale: number, margin = 0.35): PdfRegion | null {
+  const x0 = Math.max(0, view.x);
+  const y0 = Math.max(0, view.y);
+  const x1 = Math.min(pageW, view.x + view.w);
+  const y1 = Math.min(pageH, view.y + view.h);
+  if (x1 <= x0 || y1 <= y0) return null;
+  const vw = x1 - x0;
+  const vh = y1 - y0;
+  // Rand so weit reduzieren, bis Kanten- und Flächenlimit passen
+  let m = margin;
+  for (;;) {
+    const rx0 = Math.max(0, x0 - vw * m);
+    const ry0 = Math.max(0, y0 - vh * m);
+    const rx1 = Math.min(pageW, x1 + vw * m);
+    const ry1 = Math.min(pageH, y1 + vh * m);
+    const pw = (rx1 - rx0) * scale;
+    const ph = (ry1 - ry0) * scale;
+    if ((pw <= MAX_DETAIL_EDGE && ph <= MAX_DETAIL_EDGE && pw * ph <= MAX_DETAIL_PIXELS) || m <= 0) {
+      return { x: rx0, y: ry0, w: rx1 - rx0, h: ry1 - ry0 };
+    }
+    m = m > 0.05 ? m / 2 : 0;
+  }
 }

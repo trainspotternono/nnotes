@@ -54,6 +54,42 @@ export function makeTestPdf(pageCount = 3): Buffer {
   return Buffer.from(out, 'latin1');
 }
 
+/**
+ * „Langplan“: eine sehr breite Seite (9000 × 700 pt) mit feinem Raster und kleiner Schrift –
+ * wie ein digitalisierter Bildfahrplan. Prüft die scharfe Detail-Ebene beim Hineinzoomen.
+ */
+export function makeLangplanPdf(): Buffer {
+  const w = 9000;
+  const h = 700;
+  const lines: string[] = ['0.6 0.6 0.6 RG 0.25 w'];
+  for (let x = 20; x < w; x += 20) lines.push(`${x} 20 m ${x} ${h - 20} l S`);
+  for (let y = 20; y < h; y += 20) lines.push(`20 ${y} m ${w - 20} ${y} l S`);
+  lines.push('0.85 0.1 0.1 RG 0.6 w');
+  for (let k = 0; k < 60; k++) lines.push(`${40 + k * 148} 40 m ${180 + k * 148} ${h - 40} l S`);
+  const text: string[] = ['BT /F1 5 Tf 0.1 0.1 0.1 rg'];
+  for (let x = 0; x < w; x += 200) for (let y = 30; y < h; y += 80) text.push(`1 0 0 1 ${x + 22} ${y} Tm (km ${(x / 100).toFixed(1)} / Gl ${y}) Tj`);
+  text.push('ET');
+  const NL = '\n';
+  const stream = [...lines, ...text].join(NL);
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [4 0 R] /Count 1 >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>`,
+    `<< /Length ${stream.length} >>${NL}stream${NL}${stream}${NL}endstream`,
+  ];
+  let out = `%PDF-1.4${NL}`;
+  const offsets: number[] = [];
+  objs.forEach((body, i) => {
+    offsets.push(Buffer.byteLength(out, 'latin1'));
+    out += `${i + 1} 0 obj${NL}${body}${NL}endobj${NL}`;
+  });
+  const xref = Buffer.byteLength(out, 'latin1');
+  out += `xref${NL}0 ${objs.length + 1}${NL}0000000000 65535 f ${NL}` + offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n ${NL}`).join('');
+  out += `trailer${NL}<< /Size ${objs.length + 1} /Root 1 0 R >>${NL}startxref${NL}${xref}${NL}%%EOF${NL}`;
+  return Buffer.from(out, 'latin1');
+}
+
 if (typeof require !== 'undefined' && require.main === module) {
   const target = process.argv[2] ?? 'pNotes-Testdokument.pdf';
   fs.writeFileSync(target, makeTestPdf(3));
