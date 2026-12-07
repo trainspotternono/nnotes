@@ -7,7 +7,9 @@ import {
   clampZoom, computeLayout, contentOffset, fitZoom, nearestPage, pageAt, screenToDoc, scrollForAnchor, visiblePages,
   type Layout, type PageRect, type ScrollDirection,
 } from './layout';
+import type { SavedView } from './viewMemory';
 import { MomentumScroller, VelocityTracker } from './momentum';
+import { beyondSlop, contactSizeOf, isPalmSize, mayGlide, penNear, shouldUndoPan, touchMayNavigate } from './palmGuard';
 
 export interface StageHandle {
   zoomTo(zoom: number, anchor?: { sx: number; sy: number }): void;
@@ -35,6 +37,8 @@ export interface InkInput {
   cancelPointer(pointerId: number): void;
   /** Zeichenmodus per Touch: zwei fast gleichzeitige, nahe Finger = Navigation statt zwei Striche */
   allowTwoFingerNav?(): boolean;
+  /** Handflächen-Schwelle in px (Kontaktgröße), für die Handballen-Erkennung beim Verschieben */
+  palmThreshold?(): number;
 }
 
 /** Zwei Touch-Kontakte innerhalb dieses Zeitfensters und Abstands gelten als Zoom/Verschieben. */
@@ -75,12 +79,16 @@ interface Props {
   /** DOM-Overlay, das bei jeder Ansichtsänderung neu positioniert wird (Pins, Textfeld, Auswahlleiste). */
   renderOverlay?: (v: Parameters<ViewportListener>[0]) => React.ReactNode;
   cursor?: string;
+  /** Zuletzt angesehene Stelle, die beim ersten Anzeigen wiederhergestellt wird */
+  initialView?: SavedView | null;
+  /** Meldet bei jeder Scroll-/Zoomänderung die aktuelle Stelle (zum Merken) */
+  onViewState?: (v: SavedView) => void;
 }
 
 const WHEEL_ZOOM_SPEED = 0.0022;
 
 export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
-  { pages, sizes, paperColor, direction, onView, ink, onViewport, overlay, renderOverlay, cursor },
+  { pages, sizes, paperColor, direction, onView, ink, onViewport, overlay, renderOverlay, cursor, initialView, onViewState },
   ref,
 ) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -121,8 +129,19 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     return () => ro.disconnect();
   }, []);
 
+  // Gibt es eine gemerkte Stelle, stattdessen dorthin (Seite + Position + Zoom).
+  const restore = useRef(initialView ?? null);
   useLayoutEffect(() => {
-    if (zoom === 0 && vp.w > 0) setZoom(Math.min(1.6, fitZoom(layout.pages[0]?.w ?? 595, layout.pages[0]?.h ?? 842, vp.w, vp.h, 'width')));
+    if (zoom !== 0 || vp.w <= 0) return;
+    const r = restore.current;
+    restore.current = null;
+    const p = r ? layout.pages[Math.min(r.page, layout.pages.length - 1)] : undefined;
+    if (r && p) {
+      pendingAnchor.current = { dx: p.x + r.fx * p.w, dy: p.y + r.fy * p.h, sx: vp.w / 2, sy: vp.h / 2 };
+      setZoom(clampZoom(r.zoom));
+      return;
+    }
+    setZoom(Math.min(1.6, fitZoom(layout.pages[0]?.w ?? 595, layout.pages[0]?.h ?? 842, vp.w, vp.h, 'width')));
   }, [zoom, vp, layout]);
 
   // Nach Zoom-/Layoutänderung die Scrollposition so setzen, dass der Anker stehen bleibt.
@@ -213,11 +232,18 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
   }
 
   // Aktuelle Seite + Zoom melden
+  const viewState = useRef(onViewState);
+  viewState.current = onViewState;
   useEffect(() => {
     if (!zoom || !scrollRef.current) return;
     const [x, y] = centerDoc(scrollRef.current);
     lastPage.current = nearestPage(layout, x, y);
     onView({ zoom, currentPage: lastPage.current });
+    const p = layout.pages[lastPage.current];
+    if (p && p.w > 0 && p.h > 0) {
+      const f = (n: number) => Math.min(1, Math.max(0, n));
+      viewState.current?.({ page: lastPage.current, fx: f((x - p.x) / p.w), fy: f((y - p.y) / p.h), zoom });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom, scroll, layout, onView]);
 
@@ -246,11 +272,17 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
   // ------------------------------------------------ Pointer: Gesten + Tinte
   const gesture = useRef<{
     touches: Map<number, { x: number; y: number }>;
-    pan: { id: number; x: number; y: number; left: number; top: number } | null;
+    /** armed = Totzone überschritten, erst dann wird wirklich verschoben */
+    pan: { id: number; x: number; y: number; left: number; top: number; armed: boolean } | null;
     pinch: { dist: number; zoom: number; dx: number; dy: number } | null;
     /** laufende Zeichen-/Werkzeug-Gesten: pointerId → Typ, Startzeit, letzte Position (Multi-Touch) */
     ink: Map<number, { type: string; t: number; x: number; y: number }>;
-  }>({ touches: new Map(), pan: null, pinch: null, ink: new Map() });
+    /** Handballen-Erkennung: letztes Stift-Signal (auch Schweben), ignorierte Kontakte, Start des Touch-Verschiebens */
+    penSeenAt: number;
+    ignored: Set<number>;
+    panOrigin: { left: number; top: number; t: number } | null;
+    maxSize: number;
+  }>({ touches: new Map(), pan: null, pinch: null, ink: new Map(), penSeenAt: -1e9, ignored: new Set(), panOrigin: null, maxSize: 0 });
   const spaceDown = useRef(false);
 
   useEffect(() => {
@@ -300,27 +332,59 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
       const d = screenToDoc(l, m, { left: el.scrollLeft, top: el.scrollTop }, mid.x, mid.y);
       g.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: z, dx: d.x, dy: d.y };
       g.pan = null;
+      g.panOrigin = null;
     };
 
     const penActive = () => [...g.ink.values()].some((v) => v.type === 'pen');
     const track = () => tracker.current.add(performance.now(), el.scrollLeft, el.scrollTop);
-    const beginPan = (id: number, p: { x: number; y: number }) => {
-      g.pan = { id, x: p.x, y: p.y, left: el.scrollLeft, top: el.scrollTop };
+    const beginPan = (id: number, p: { x: number; y: number }, touchOnly = false) => {
+      g.pan = { id, x: p.x, y: p.y, left: el.scrollLeft, top: el.scrollTop, armed: !touchOnly };
       tracker.current.reset();
       track();
     };
-    const glide = () => {
-      const v = tracker.current.velocity(performance.now());
+    const palmT = () => ink?.palmThreshold?.() ?? 0;
+    // Stift-Signale überall mitbekommen – auch Schweben über Bühne oder Leisten (Capture vor allen anderen Handlern)
+    const notePen = (e: PointerEvent) => {
+      if (e.pointerType === 'pen') g.penSeenAt = performance.now();
+    };
+    /** Touch-Verschieben zurücknehmen (Handballen hat gescrollt, bevor er erkannt wurde) */
+    const undoPan = () => {
+      if (!g.panOrigin) return;
+      momentum.current?.stop();
+      el.scrollLeft = g.panOrigin.left;
+      el.scrollTop = g.panOrigin.top;
+      g.panOrigin = null;
+    };
+    const ignoreTouch = (id: number) => {
+      g.ignored.add(id);
+      g.touches.delete(id);
+      if (g.pan?.id === id) g.pan = null;
+    };
+    const glide = (touch = false) => {
+      const now = performance.now();
+      const v = tracker.current.velocity(now);
       tracker.current.reset();
+      const max = g.maxSize;
+      g.maxSize = 0;
+      if (touch && !mayGlide(now, g.penSeenAt, max, palmT())) return;
       momentum.current?.start(v);
       if (momentum.current?.running) el.classList.add('gliding');
     };
 
     const onDown = (e: PointerEvent) => {
       // Jede neue Berührung hält eine nachlaufende Ansicht sofort an (wie am Tablet)
-      momentum.current?.stop();
+      const now = performance.now();
       const p = local(e);
       const isTouch = e.pointerType === 'touch';
+      if (isTouch) g.maxSize = Math.max(g.maxSize, contactSizeOf(e));
+      // Handballen: Stift schwebt/schreibt gerade oder wurde eben abgehoben → Berührung komplett ignorieren
+      if (isTouch && penNear(now, g.penSeenAt)) {
+        ignoreTouch(e.pointerId);
+        return;
+      }
+      // Stift setzt kurz nach einem Touch-Verschieben auf → das war der Handballen: Ansicht zurücksetzen
+      if (e.pointerType === 'pen' && g.panOrigin && shouldUndoPan(now, g.panOrigin.t)) undoPan();
+      momentum.current?.stop();
       // Laufende Touch-Navigation (Zoom/Verschieben): weitere Finger gehören dazu
       if (isTouch && g.pinch) {
         g.touches.set(e.pointerId, p);
@@ -350,6 +414,7 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
           g.pan = null;
           g.pinch = null;
           g.touches.clear();
+          g.panOrigin = null;
         }
         try {
           el.setPointerCapture(e.pointerId);
@@ -365,8 +430,13 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
       // Touch während anderer Zeichengesten (z. B. Handfläche im Zeichenmodus) verschiebt die Ansicht nicht
       if (isTouch && g.ink.size > 0) return;
       if (isTouch) {
+        // große Kontaktfläche (Handballen) scrollt nie
+        if (!touchMayNavigate(now, g.penSeenAt, contactSizeOf(e), palmT())) {
+          ignoreTouch(e.pointerId);
+          return;
+        }
         g.touches.set(e.pointerId, p);
-        if (g.touches.size === 1) beginPan(e.pointerId, p);
+        if (g.touches.size === 1) beginPan(e.pointerId, p, true);
         else if (g.touches.size === 2) startPinch();
         return;
       }
@@ -392,7 +462,18 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         ink.move(e, inkCtx());
         return;
       }
+      if (g.ignored.has(e.pointerId)) return;
       const p = local(e);
+      if (e.pointerType === 'touch' && g.touches.has(e.pointerId)) {
+        const size = contactSizeOf(e);
+        g.maxSize = Math.max(g.maxSize, size);
+        // Kontakt wächst erst beim Abrollen zur Handfläche → Verschieben zurücknehmen und ignorieren
+        if (isPalmSize(size, palmT()) && !g.pinch) {
+          if (g.pan?.id === e.pointerId) undoPan();
+          ignoreTouch(e.pointerId);
+          return;
+        }
+      }
       if (g.touches.has(e.pointerId)) g.touches.set(e.pointerId, p);
       if (g.pinch && g.touches.size >= 2) {
         const [a, b] = [...g.touches.values()];
@@ -413,6 +494,13 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         return;
       }
       if (g.pan && g.pan.id === e.pointerId) {
+        if (!g.pan.armed) {
+          // Totzone: kurzes Auflegen/Zittern verschiebt nichts
+          if (!beyondSlop(p.x - g.pan.x, p.y - g.pan.y)) return;
+          g.pan = { ...g.pan, x: p.x, y: p.y, armed: true };
+          g.panOrigin = { left: g.pan.left, top: g.pan.top, t: performance.now() };
+          tracker.current.reset();
+        }
         el.scrollLeft = g.pan.left - (p.x - g.pan.x);
         el.scrollTop = g.pan.top - (p.y - g.pan.y);
         track();
@@ -426,17 +514,19 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         else ink.up(e, inkCtx());
         return;
       }
+      if (g.ignored.delete(e.pointerId)) return;
       g.touches.delete(e.pointerId);
       const cancelled = e.type === 'pointercancel';
       if (g.pinch && g.touches.size < 2) {
         g.pinch = null;
         const rest = [...g.touches.entries()][0];
-        g.pan = rest ? { id: rest[0], x: rest[1].x, y: rest[1].y, left: el.scrollLeft, top: el.scrollTop } : null;
-        if (!rest && !cancelled) glide();
+        g.pan = rest ? { id: rest[0], x: rest[1].x, y: rest[1].y, left: el.scrollLeft, top: el.scrollTop, armed: true } : null;
+        if (!rest && !cancelled) glide(true);
       } else if (g.pan?.id === e.pointerId) {
+        const wasArmed = g.pan.armed;
         g.pan = null;
         el.classList.remove('panning');
-        if (!cancelled) glide();
+        if (!cancelled && wasArmed) glide(e.pointerType === 'touch');
       }
     };
 
@@ -445,6 +535,7 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     // Stift „gedrückt halten“ bzw. Seitentaste löst unter Windows ein Kontextmenü aus – auf der Bühne nie gewünscht
     const onContextMenu = (e: Event) => e.preventDefault();
 
+    for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointerover'] as const) window.addEventListener(t, notePen, true);
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
@@ -452,6 +543,7 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     el.addEventListener('mousedown', onMouseDown);
     el.addEventListener('contextmenu', onContextMenu);
     return () => {
+      for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointerover'] as const) window.removeEventListener(t, notePen, true);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);

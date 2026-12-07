@@ -9,6 +9,7 @@
 import type { ShapeObj, Stroke } from '../../shared/types';
 import { newId } from '../lib/ids';
 import { addObjects, addStroke, withAlpha } from '../editor/doc';
+import { attachStrokeToSticky, stickyAt } from '../ink/stickyInk';
 import { hitObject } from '../ink/hit';
 import { dashArrayFor, normalizePoints } from '../ink/geometry';
 import { adjustSnapped, recognizeShape, type Recognized } from '../ink/shapes';
@@ -60,8 +61,14 @@ export function createDrawHandler(kind: DrawTool): ToolHandler {
     env.wet({ pageIndex: st.pageIndex, stroke: { ...st.base, points: pts } });
   };
 
+  /** Strich beginnt auf einer Haftnotiz (Stift/Textmarker) → gehört zur Notiz, kein Einrasten zur Form */
+  const startsOnNote = (s: { pageIndex: number; points: number[] }, env: ToolEnv) => {
+    const pg = env.pages()[s.pageIndex];
+    return kind !== 'shape' && !!pg && s.points.length >= 3 && !!stickyAt(pg, s.points[0], s.points[1]);
+  };
+
   const trySnap = (env: ToolEnv) => {
-    if (!st || st.snapped || !env.tools().holdToShape) return;
+    if (!st || st.snapped || !env.tools().holdToShape || startsOnNote(st, env)) return;
     if (st.points.length < 12) return;
     if (kind === 'highlighter') {
       // Textmarker: Halten begradigt die Markierung
@@ -203,7 +210,9 @@ export function createDrawHandler(kind: DrawTool): ToolHandler {
       window.clearTimeout(s.timer);
       env.wet(null);
       // Formen-Werkzeug erkennt beim Absetzen
-      let rec = s.snapped ? { kind: s.snapped.rec.kind, points: s.snapped.points } : null;
+      // Auf einer Haftnotiz begonnen → Handschrift der Notiz (Freihand, keine Formerkennung beim Stift)
+      const onNote = startsOnNote(s, env);
+      let rec = s.snapped && !onNote ? { kind: s.snapped.rec.kind, points: s.snapped.points } : null;
       if (!rec && kind === 'shape') rec = recognizeShape(s.points, 3);
       if (rec && kind !== 'highlighter') {
         const shape: ShapeObj = { id: newId(), type: 'shape', kind: rec.kind, points: rec.points, ...shapeStyle(env), dash: cfgOf(env).dash };
@@ -216,7 +225,7 @@ export function createDrawHandler(kind: DrawTool): ToolHandler {
       let pts = s.points;
       if (kind === 'highlighter' && env.tools().highlighter.straight) pts = straighten(pts);
       const stroke: Stroke = { ...s.base, points: normalizePoints(pts) };
-      if (stroke.points.length >= 6) env.push((pages) => addStroke(pages, s.pageIndex, stroke));
+      if (stroke.points.length >= 6) env.push((pages) => (onNote && attachStrokeToSticky(pages, s.pageIndex, stroke)) || addStroke(pages, s.pageIndex, stroke));
     },
 
     cancel(env) {

@@ -24,6 +24,7 @@ export function normalizeContent(raw: NotebookContent | null, id: string, templa
       ...(p.pdf && /^[a-f0-9]{40}$/.test(p.pdf.asset) && p.pdf.page >= 1 ? { pdf: { asset: p.pdf.asset, page: p.pdf.page } } : {}),
       ...(p.hiddenPdf && /^[a-f0-9]{40}$/.test(p.hiddenPdf.asset) && p.hiddenPdf.page >= 1 ? { hiddenPdf: { asset: p.hiddenPdf.asset, page: p.hiddenPdf.page } } : {}),
       ...(p.rotation === 90 || p.rotation === 180 || p.rotation === 270 ? { rotation: p.rotation } : {}),
+      ...(p.bookmark === true ? { bookmark: true } : {}),
       strokes: Array.isArray(p.strokes) ? p.strokes.filter((s) => s && Array.isArray(s.points) && s.points.length >= 3) : [],
       objects: Array.isArray(p.objects) ? p.objects.filter((o) => o && typeof o.id === 'string' && typeof o.type === 'string') : [],
       comments: Array.isArray(p.comments)

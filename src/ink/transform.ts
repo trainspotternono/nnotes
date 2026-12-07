@@ -74,6 +74,12 @@ export function transformObject(o: PageObject, m: Mat): PageObject {
   const [cx, cy] = apply(m, o.cx, o.cy);
   const rotation = o.rotation + (angleOf(m) * 180) / Math.PI;
   if (o.type === 'text') {
+    if (o.sticky) {
+      // Haftnotiz: Papier wird größer/kleiner, die Schriftgröße bleibt; Handschrift wächst mit dem Papier
+      const ink = o.ink?.map((s) => ({ ...s, points: s.points.map((v, i) => (i % 3 === 2 ? v : v * k)), width: s.width * k }));
+      const t: TextObj = { ...o, cx, cy, w: o.w * k, h: o.h * k, rotation, ...(ink ? { ink } : {}) };
+      return t;
+    }
     const t: TextObj = { ...o, cx, cy, w: o.w * k, h: o.h * k, size: o.size * k, rotation };
     return t;
   }

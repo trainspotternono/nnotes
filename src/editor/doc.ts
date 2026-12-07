@@ -4,6 +4,7 @@
  * damit Undo/Redo und Autosave lückenlos funktionieren.
  */
 import type { CommentThread, Page, PageObject, Stroke } from '../../shared/types';
+import { remapGroups } from './groups';
 import { inkOn } from '../lib/palette';
 import { newId } from '../lib/ids';
 import type { ItemRefs } from '../ink/hit';
@@ -103,8 +104,10 @@ export function copyItems(page: Page, refs: ItemRefs): ClipboardItems {
 
 /** Fügt Elemente (mit neuen IDs, optional transformiert) ein und liefert die neuen Referenzen. */
 export function pasteItems(pages: Page[], index: number, items: ClipboardItems, m: Mat): { pages: Page[]; refs: ItemRefs } {
-  const strokes = items.strokes.map((x) => ({ ...transformStroke(x, m), id: newId() }));
-  const objects = items.objects.map((x) => ({ ...transformObject(x, m), id: newId() }));
+  // Kopien bilden eigene Gruppen (nicht mit dem Original verbunden)
+  const groups = new Map<string, string>();
+  const strokes = remapGroups(items.strokes.map((x) => ({ ...transformStroke(x, m), id: newId() })), groups);
+  const objects = remapGroups(items.objects.map((x) => ({ ...transformObject(x, m), id: newId() })), groups);
   return {
     pages: updatePage(pages, index, (p) => ({ ...p, strokes: [...p.strokes, ...strokes], objects: [...p.objects, ...objects] })),
     refs: { strokeIds: strokes.map((x) => x.id), objectIds: objects.map((x) => x.id) },

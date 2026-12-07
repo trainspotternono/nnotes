@@ -25,6 +25,7 @@ import { Sidebar, type Section } from './Sidebar';
 import { PdfImportDialog, type PdfImportResult } from '../pdf/PdfImportDialog';
 import { pdfPage } from '../editor/pages';
 import { SyncIndicator } from '../sync/SyncUi';
+import { DocTabs, type DocTabsProps } from '../components/DocTabs';
 
 import { formatDate, t, tk } from '../i18n';
 
@@ -60,12 +61,15 @@ export function LibraryView({
   onOpenNotebook,
   theme,
   onTheme,
+  tabs,
 }: {
   location: LibraryLocation;
   onLocation: (l: LibraryLocation) => void;
   onOpenNotebook: (id: string) => void;
   theme: ThemeSetting;
   onTheme: (t: ThemeSetting) => void;
+  /** Geöffnete Dokumente, als Tabs in der Kopfleiste */
+  tabs?: DocTabsProps;
 }) {
   const { lib, update, deleteNotebookFiles, error } = useLibrary();
   const toast = useToast();
@@ -386,6 +390,8 @@ export function LibraryView({
               <span className="crumb current">{t(SECTION_TITLES[section])}</span>
             )}
           </nav>
+
+          {tabs && <DocTabs {...tabs} />}
 
           <div className="topbar-actions no-drag">
             <SyncIndicator />

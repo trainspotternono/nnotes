@@ -58,6 +58,28 @@ export function createTextHandler(): ToolHandler {
 
 export const STICKY_SIZE = 170;
 
+/** Neue Haftnotiz um (x, y), innerhalb der Seite gehalten. */
+export function makeSticky(page: { w: number; h: number }, x: number, y: number, bg: string, text = '', font: TextObj['font'] = 'hand', opacity = 1): TextObj {
+  const size = Math.min(STICKY_SIZE, page.w * 0.45);
+  return {
+    id: newId(),
+    type: 'text',
+    sticky: true,
+    cx: Math.min(Math.max(x, size / 2 + 4), page.w - size / 2 - 4),
+    cy: Math.min(Math.max(y, size / 2 + 4), page.h - size / 2 - 4),
+    w: size,
+    h: size,
+    rotation: 0,
+    text,
+    font,
+    size: 17,
+    color: inkOn(bg),
+    background: bg,
+    align: 'left',
+    ...(opacity < 1 ? { opacity: Math.max(0.15, opacity) } : {}),
+  };
+}
+
 /** Haftnotiz: Tippen setzt eine neue Notiz (Text sofort bearbeiten), Tippen auf eine Notiz bearbeitet sie. */
 export function createStickyHandler(): ToolHandler {
   return {
@@ -77,24 +99,8 @@ export function createStickyHandler(): ToolHandler {
         env.ui.set({ textEdit: null });
         return;
       }
-      const size = Math.min(STICKY_SIZE, p.page.w * 0.45);
-      const bg = env.tools().sticky.color;
-      const obj: TextObj = {
-        id: newId(),
-        type: 'text',
-        sticky: true,
-        cx: Math.min(Math.max(q.x, size / 2 + 4), p.page.w - size / 2 - 4),
-        cy: Math.min(Math.max(q.y, size / 2 + 4), p.page.h - size / 2 - 4),
-        w: size,
-        h: size,
-        rotation: 0,
-        text: '',
-        font: 'hand',
-        size: 17,
-        color: inkOn(bg),
-        background: bg,
-        align: 'left',
-      };
+      const st = env.tools().sticky;
+      const obj = makeSticky(p.page, q.x, q.y, st.color, '', st.font, st.opacity);
       env.begin();
       env.replace((pages) => addObjects(pages, p.page!.index, [obj]));
       env.ui.set({ textEdit: { pageIndex: p.page.index, id: obj.id }, selection: null });

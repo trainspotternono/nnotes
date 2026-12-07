@@ -1786,24 +1786,6 @@ input {
 .sync-privacy {
   margin-top: var(--space-3);
 }
-.sso-box {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  margin: var(--space-2) 0 var(--space-3);
-  border-radius: var(--radius-m);
-  background: var(--accent-tint);
-}
-.sso-box .btn {
-  align-self: flex-start;
-}
-.sso-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font: var(--text-label);
-}
 .link-btn {
   align-self: flex-start;
   padding: 0;
@@ -2680,33 +2662,21 @@ input {
   box-shadow: var(--shadow-1);
 }
 
-/* ---------- Sync: Anbieter-Auswahl */
-.sync-providers {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-  margin-bottom: var(--space-3);
-}
-.sync-provider {
+/* ---------- Sync: gewählter Ordner */
+.sync-path-display {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px 4px 8px;
-  border-radius: var(--radius-m);
-  border: 1px solid var(--border-subtle);
-  color: var(--label-2);
-  font: var(--text-caption-strong);
-  text-align: center;
-}
-.sync-provider:hover:not(:disabled) {
-  background: var(--fill-hover);
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--label-1);
 }
-.sync-provider.selected {
-  border-color: var(--accent);
-  background: var(--accent-tint);
-  color: var(--accent);
+.sync-path-display span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sync-path-display.empty {
+  color: var(--label-3);
 }
 .sync-path-row {
   display: flex;
@@ -2810,4 +2780,392 @@ input {
 }
 .tool-dock.vertical .select {
   max-width: 110px;
+}
+
+/* ============================================================ Geöffnete Dokumente (Tabs) */
+.doc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-left: var(--space-1);
+}
+.doc-tabs::-webkit-scrollbar {
+  display: none;
+}
+.doc-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 180px;
+  width: 180px;
+  min-width: 96px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius-s);
+  color: var(--label-2);
+  font: var(--text-label);
+  cursor: default;
+  user-select: none;
+  outline: none;
+}
+.doc-tab:hover {
+  background: var(--fill-hover);
+}
+.doc-tab:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.doc-tab.active {
+  background: var(--fill-selected);
+  color: var(--label-1);
+  font-weight: 600;
+}
+.doc-tab-icon {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+.doc-tab.active .doc-tab-icon {
+  color: var(--accent);
+  opacity: 1;
+}
+.doc-tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-tab-close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--label-3);
+  opacity: 0;
+}
+.doc-tab:hover .doc-tab-close,
+.doc-tab.active .doc-tab-close,
+.doc-tab:focus-visible .doc-tab-close {
+  opacity: 1;
+}
+.doc-tab-close:hover {
+  background: var(--fill-pressed);
+  color: var(--label-1);
+}
+.topbar .doc-tabs {
+  flex: 0 1 auto;
+  max-width: 55%;
+}
+
+/* ============================================================ Lesezeichen (Seitenleiste) */
+.thumb {
+  position: relative;
+}
+.thumb-bookmark {
+  position: absolute;
+  top: calc(var(--space-2) - 2px);
+  right: calc(50% - 58px + 2px);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  border-radius: 0 0 6px 6px;
+  color: var(--label-3);
+  background: color-mix(in srgb, var(--bg-sidebar) 80%, transparent);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.thumb:hover .thumb-bookmark,
+.thumb-bookmark:focus-visible {
+  opacity: 1;
+}
+.thumb-bookmark:hover {
+  color: var(--label-1);
+}
+.thumb-bookmark.on {
+  opacity: 1;
+  color: var(--pnotes-slate-100);
+  background: var(--accent);
+  box-shadow: var(--shadow-1);
+}
+.thumbs-filter {
+  margin-left: auto;
+  width: auto;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  gap: 3px;
+  display: inline-flex;
+  align-items: center;
+}
+.thumbs-filter.active {
+  color: var(--accent);
+}
+.thumbs-filter-count {
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.nav-action.active {
+  color: var(--accent);
+}
+.thumbs-head {
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+/* ============================================================ Stärke einstellen */
+.width-preview {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  margin: 4px 0 8px;
+  border-radius: var(--radius-s);
+  background: var(--pnotes-slate-100);
+}
+.width-slider-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.width-slider-row input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.width-value {
+  min-width: 54px;
+  text-align: right;
+  font: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================ Schnellstifte */
+.pen-presets {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pen-preset {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 34px;
+  border-radius: var(--radius-s);
+  touch-action: none;
+  user-select: none;
+}
+.pen-preset:hover {
+  background: var(--fill-hover);
+}
+.pen-preset.active {
+  background: var(--fill-selected);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+/* ============================================================ Haftnotiz-Vorlagen */
+.sticky-templates {
+  position: absolute;
+  z-index: 5;
+  left: 12px;
+  top: 76px;
+  bottom: 12px;
+  width: 150px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 88px);
+  height: fit-content;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  border-radius: var(--radius-l);
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-2);
+}
+.sticky-templates-head {
+  padding: 0 var(--space-1);
+  font: var(--text-caption-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--label-3);
+}
+.sticky-templates-hint {
+  margin: 2px var(--space-1) var(--space-2);
+  font: var(--text-caption);
+  color: var(--label-3);
+}
+.sticky-templates-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-y: auto;
+  min-height: 0;
+  padding: 2px;
+}
+.sticky-template-wrap {
+  position: relative;
+}
+.sticky-template {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 9px;
+  border-radius: 3px;
+  text-align: left;
+  box-shadow: 0 2px 5px rgba(var(--pnotes-slate-900-rgb), 0.18);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: transform 0.12s;
+}
+.sticky-template:hover {
+  transform: rotate(-1.5deg) scale(1.02);
+}
+.sticky-template:active {
+  cursor: grabbing;
+}
+.sticky-template-label {
+  font: var(--text-label);
+  font-weight: 600;
+}
+.sticky-template-text {
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.3;
+  opacity: 0.8;
+  white-space: pre-line;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.sticky-template-delete {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-chrome);
+  color: var(--label-2);
+  box-shadow: var(--shadow-1);
+  opacity: 0;
+}
+.sticky-template-wrap:hover .sticky-template-delete {
+  opacity: 1;
+}
+.sticky-templates-save {
+  margin-top: var(--space-2);
+  justify-content: center;
+}
+.sticky-ghost {
+  position: fixed;
+  z-index: 1000;
+  width: 120px;
+  height: 120px;
+  padding: 10px;
+  transform: translate(-50%, -50%) rotate(-3deg);
+  border-radius: 3px;
+  box-shadow: 0 10px 24px rgba(var(--pnotes-slate-900-rgb), 0.3);
+  font-family: var(--font-hand, inherit);
+  font-size: 13px;
+  white-space: pre-line;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+/* ---------- Seite / alle Seiten leeren */
+.clear-scope {
+  display: flex;
+  margin-bottom: var(--space-3);
+}
+
+/* ---------- Haftnotiz: Größe ändern (Griff unten rechts beim Bearbeiten) */
+.sticky-resize {
+  position: absolute;
+  z-index: 4;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--pnotes-slate-100);
+  box-shadow: var(--shadow-1);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.sticky-resize::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-right: 2px solid var(--pnotes-slate-100);
+  border-bottom: 2px solid var(--pnotes-slate-100);
+}
+
+/* ---------- Haftnotiz: Deckkraft */
+.sticky-opacity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--text-caption-strong);
+  color: var(--label-2);
+  white-space: nowrap;
+}
+.sticky-opacity input[type='range'] {
+  width: 90px;
+  accent-color: var(--accent);
+}
+.sticky-opacity-value {
+  min-width: 38px;
+  font-variant-numeric: tabular-nums;
+}
+.pen-preset-paper {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 26px;
+  border-radius: 5px;
+  background: var(--pnotes-slate-100);
+  box-shadow: inset 0 0 0 1px rgba(var(--pnotes-slate-900-rgb), 0.14);
+}
+.pen-preset-paper.dark {
+  background: var(--pnotes-slate-500);
+}
+:root[data-theme='dark'] .pen-preset-paper {
+  box-shadow: inset 0 0 0 1px rgba(var(--pnotes-slate-900-rgb), 0.5);
+}
+.pen-preset.active .pen-preset-paper {
+  box-shadow: inset 0 0 0 1px rgba(var(--pnotes-slate-900-rgb), 0.14), 0 0 0 2px var(--accent);
+}
+.pen-preset.active {
+  box-shadow: none;
+}
+.sticky-template-color {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg-chrome);
+  color: var(--label-2);
+  box-shadow: var(--shadow-1);
+  opacity: 0.85;
+}
+.sticky-template-color:hover {
+  opacity: 1;
+  color: var(--accent);
 }

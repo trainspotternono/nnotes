@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FontId, LineStyle, PenStyle, TextAlign } from '../../shared/types';
-import { PALETTE, PALETTE_HIGHLIGHT, PALETTE_INK, PALETTE_STICKY } from '../lib/palette';
+import { INK_EXTRA, PALETTE, PALETTE_HIGHLIGHT, PALETTE_INK, PALETTE_STICKY } from '../lib/palette';
 
 export type Tool = 'select' | 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'shape' | 'text' | 'sticky' | 'image' | 'laser' | 'comment';
 
@@ -43,6 +43,23 @@ export interface DrawConfig {
   dash: LineStyle;
 }
 
+/** Schnellstift: feste Kombination aus Werkzeug, Stifttyp, Farbe und Stärke (pt). */
+export interface PenPreset {
+  tool: 'pen' | 'highlighter';
+  style: PenStyle;
+  color: string;
+  width: number;
+}
+
+export const PRESET_COUNT = 8;
+
+/** Grenzen der frei einstellbaren Stärke (pt) */
+export const WIDTH_RANGE: Record<DrawTool, { min: number; max: number; step: number }> = {
+  pen: { min: 0.3, max: 16, step: 0.1 },
+  shape: { min: 0.3, max: 16, step: 0.1 },
+  highlighter: { min: 3, max: 48, step: 1 },
+};
+
 export interface ToolState {
   tool: Tool;
   /** Werkzeug vor dem Radierer (für „Automatisch abwählen“) */
@@ -53,7 +70,8 @@ export interface ToolState {
   eraser: { mode: EraserMode; sizes: number[]; sizeIndex: number; highlighterOnly: boolean; autoDeselect: boolean };
   text: { font: FontId; size: number; color: string; background: string | null; align: TextAlign };
   laser: { mode: 'dot' | 'trail'; color: string };
-  sticky: { color: string };
+  /** Haftnotiz: Farbe und Schriftart für Tastatureingabe (gilt für neue und die gerade bearbeitete Notiz) */
+  sticky: { color: string; font: FontId; opacity: number };
   touch: TouchConfig;
   /** Zwei-Seiten-Modus: linke/rechte Display-Hälfte mit eigener Stift-Voreinstellung */
   dual: { enabled: boolean; left: SidePreset; right: SidePreset };
@@ -61,6 +79,8 @@ export interface ToolState {
   holdToShape: boolean;
   /** Touch zeichnet (sonst: Finger scrollen/zoomen, nur Stift und Maus zeichnen = Handballen-Erkennung). */
   fingerDraws: boolean;
+  /** 8 Schnellstifte neben der Werkzeugleiste */
+  presets: PenPreset[];
 }
 
 /** Max. Farbfelder oben in der Werkzeugleiste je Werkzeug (alle 13 Farben bleiben über „Farbe ändern“ wählbar). */
@@ -85,7 +105,7 @@ export const DEFAULT_TOOLS: ToolState = {
   eraser: { mode: 'stroke', sizes: [6, 14, 28], sizeIndex: 1, highlighterOnly: false, autoDeselect: false },
   text: { font: 'sans', size: 16, color: PALETTE.slate900, background: null, align: 'left' },
   laser: { mode: 'trail', color: PALETTE.crimson },
-  sticky: { color: STICKY_COLORS[0] },
+  sticky: { color: STICKY_COLORS[0], font: 'hand', opacity: 1 },
   touch: {
     twoFingerNav: true,
     tipDetect: false,
@@ -104,7 +124,68 @@ export const DEFAULT_TOOLS: ToolState = {
   },
   holdToShape: true,
   fingerDraws: false,
+  presets: [
+    { tool: 'pen', style: 'ballpoint', color: PALETTE.slate900, width: 1.2 },
+    { tool: 'pen', style: 'ballpoint', color: INK_EXTRA.blue, width: 2 },
+    { tool: 'pen', style: 'ballpoint', color: PALETTE.crimson, width: 2 },
+    { tool: 'pen', style: 'fountain', color: PALETTE.slate900, width: 2 },
+    { tool: 'pen', style: 'fountain', color: INK_EXTRA.green, width: 1.6 },
+    { tool: 'pen', style: 'brush', color: PALETTE.slate900, width: 4 },
+    { tool: 'highlighter', style: 'ballpoint', color: INK_EXTRA.amber, width: 22 },
+    { tool: 'highlighter', style: 'ballpoint', color: INK_EXTRA.blue, width: 22 },
+  ],
 };
+
+const clampW = (tool: DrawTool, w: number) => Math.min(WIDTH_RANGE[tool].max, Math.max(WIDTH_RANGE[tool].min, w));
+
+/** Gespeicherte Schnellstifte prüfen; fehlende/ungültige Plätze mit den Standardstiften füllen. */
+export function loadPresets(raw: unknown): PenPreset[] {
+  const arr = Array.isArray(raw) ? raw : [];
+  return DEFAULT_TOOLS.presets.map((def, i) => {
+    const p = arr[i] as Partial<PenPreset> | undefined;
+    if (!p || (p.tool !== 'pen' && p.tool !== 'highlighter') || typeof p.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(p.color) || typeof p.width !== 'number' || !Number.isFinite(p.width)) return def;
+    const style: PenStyle = p.style === 'ballpoint' || p.style === 'fountain' || p.style === 'brush' ? p.style : 'ballpoint';
+    return { tool: p.tool, style, color: p.color, width: clampW(p.tool, p.width) };
+  });
+}
+
+/** Aktuellen Stift/Textmarker als Schnellstift (null bei anderen Werkzeugen). */
+export function presetFromTools(t: ToolState): PenPreset | null {
+  if (t.tool !== 'pen' && t.tool !== 'highlighter') return null;
+  const c = t[t.tool];
+  return { tool: t.tool, style: t.pen.style, color: activeColor(c), width: activeWidth(c) };
+}
+
+/** Ist dieser Schnellstift gerade aktiv? */
+export function presetActive(t: ToolState, p: PenPreset): boolean {
+  if (t.tool !== p.tool) return false;
+  const c = t[p.tool];
+  if (activeColor(c).toLowerCase() !== p.color.toLowerCase() || Math.abs(activeWidth(c) - p.width) > 1e-6) return false;
+  return p.tool !== 'pen' || t.pen.style === p.style;
+}
+
+/**
+ * Schnellstift wählen: Werkzeug, Stifttyp, Farbe und Stärke in einem Schritt. Farbe/Stärke werden auf einen
+ * vorhandenen Slot gelegt; fehlt die Farbe, ersetzt sie den aktiven Farbslot, fehlt die Stärke, den nächstgelegenen Stärke-Slot.
+ */
+export function applyPreset(t: ToolState, p: PenPreset): ToolState {
+  const cfg = t[p.tool];
+  let colors = cfg.colors;
+  let colorIndex = colors.findIndex((c) => c.toLowerCase() === p.color.toLowerCase());
+  if (colorIndex < 0) {
+    colorIndex = cfg.colorIndex;
+    colors = colors.map((c, i) => (i === colorIndex ? p.color : c));
+  }
+  let widths = cfg.widths;
+  let widthIndex = widths.findIndex((w) => Math.abs(w - p.width) < 1e-6);
+  if (widthIndex < 0) {
+    widthIndex = widths.reduce((best, w, i) => (Math.abs(w - p.width) < Math.abs(widths[best] - p.width) ? i : best), 0);
+    widths = widths.map((w, i) => (i === widthIndex ? p.width : w));
+  }
+  const next = { ...selectTool(t, p.tool), [p.tool]: { ...cfg, colors, colorIndex, widths, widthIndex } } as ToolState;
+  return p.tool === 'pen' ? { ...next, pen: { ...next.pen, style: p.style } } : next;
+}
+
 
 /** v3: pNotes-Palette – ältere Einstellungen behalten alles außer den (nicht mehr erlaubten) Farben */
 const KEY = 'pw.tools.v3';
@@ -138,6 +219,7 @@ export function loadTools(raw: Partial<ToolState> | null): ToolState {
     laser: merge(d.laser, raw.laser),
     sticky: merge(d.sticky, raw.sticky),
     touch: merge(d.touch, raw.touch),
+    presets: loadPresets(raw.presets),
     dual: (() => {
       const v = merge(d.dual, raw.dual);
       return { ...v, left: merge(d.dual.left, v.left), right: merge(d.dual.right, v.right) };

@@ -1,6 +1,7 @@
 /** Radierer: „Gesamter Strich“ oder „Präzision“, optional „Nur Textmarker“. Formen werden ganz entfernt. */
 import { erasePrecise, eraseShapes, eraseWhole, type Pt } from '../ink/erase';
 import { updatePage } from '../editor/doc';
+import { eraseStickyInk } from '../ink/stickyInk';
 import type { Ptr, ToolEnv, ToolHandler } from './types';
 
 export function createEraserHandler(): ToolHandler {
@@ -22,7 +23,7 @@ export function createEraserHandler(): ToolHandler {
       env.replace((pages) =>
         updatePage(pages, idx, (page) => {
           const strokes = t.eraser.mode === 'precision' ? erasePrecise(page.strokes, a, b, r, opts) : eraseWhole(page.strokes, a, b, r, opts);
-          const objects = opts.highlighterOnly ? page.objects : eraseShapes(page.objects, a, b, r);
+          const objects = eraseStickyInk(opts.highlighterOnly ? page.objects : eraseShapes(page.objects, a, b, r), a, b, r, t.eraser.mode, opts);
           return strokes === page.strokes && objects === page.objects ? page : { ...page, strokes, objects };
         }),
       );

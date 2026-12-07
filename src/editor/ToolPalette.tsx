@@ -11,20 +11,24 @@ import type { FontId, LineStyle } from '../../shared/types';
 import { Popover, Segmented, Toggle } from '../components/ui';
 import { HIGHLIGHTER_COLORS, INK_COLORS, isLight } from '../lib/colors';
 import { INK_EXTRA, PALETTE } from '../lib/palette';
-import { activeColor, selectTool, STICKY_COLORS, type DrawTool, type Tool, type ToolState } from '../ink/tools';
+import { activeColor, activeWidth, selectTool, STICKY_COLORS, WIDTH_RANGE, type DrawTool, type Tool, type ToolState } from '../ink/tools';
 import { STICKERS } from './media';
 import { t, tk } from '../i18n';
 
-type Pop = { kind: 'color' | 'options' | 'dash' | 'sticker' | 'textColor' | 'textBg'; anchor: DOMRect } | null;
+type Pop = { kind: 'color' | 'width' | 'options' | 'dash' | 'sticker' | 'textColor' | 'textBg'; anchor: DOMRect } | null;
 
 export interface PaletteActions {
   onClearPage(): void;
+  /** „Alle Seiten leeren“ (ganzes Dokument) */
+  onClearAll(): void;
   onSelectAll(): void;
   onInsertImage(): void;
   onInsertSticker(emoji: string): void;
   onCrop(): void;
   canCrop: boolean;
   onTextStyle(patch: Partial<ToolState['text']>): void;
+  /** Haftnotiz-Farbe/-Schrift/-Deckkraft: Vorgabe für neue Notizen und Änderung der bearbeiteten/ausgewählten Notiz */
+  onStickyStyle(patch: Partial<ToolState['sticky']>): void;
   commentsOpen: boolean;
   openComments: number;
   onToggleComments(): void;
@@ -130,11 +134,20 @@ export function ToolPalette({
             ))}
           </div>
           <div className="toolbar-group" aria-label={t('Stärke')}>
-            {cfg.widths.map((_w, i) => (
-              <button key={i} className={`width-slot${cfg.widthIndex === i ? ' active' : ''}`} title={t('Stärke {n}', { n: i + 1 })} onClick={() => setDraw({ widthIndex: i })} data-testid={`width-${i}`}>
-                <span style={{ width: 4 + i * 5, height: tl === 'highlighter' ? 4 + i * 3 : 4 + i * 5, borderRadius: tl === 'highlighter' ? 2 : 99 }} />
-              </button>
-            ))}
+            {cfg.widths.map((w, i) => {
+              const d = widthDot(tl as DrawTool, w);
+              return (
+                <button
+                  key={i}
+                  className={`width-slot${cfg.widthIndex === i ? ' active' : ''}`}
+                  title={cfg.widthIndex === i ? t('Stärke {n}: {w} pt – erneut klicken zum Einstellen', { n: i + 1, w: fmtWidth(w) }) : t('Stärke {n}: {w} pt', { n: i + 1, w: fmtWidth(w) })}
+                  onClick={(e) => (cfg.widthIndex === i ? open('width')(e) : setDraw({ widthIndex: i }))}
+                  data-testid={`width-${i}`}
+                >
+                  <span style={{ width: d.w, height: d.h, borderRadius: tl === 'highlighter' ? 2 : 99 }} />
+                </button>
+              );
+            })}
           </div>
           <button className="icon-btn dash-btn" title={t('Linienstil')} onClick={open('dash')} data-testid="dash-style">
             <DashIcon dash={cfg.dash} />
@@ -178,6 +191,9 @@ export function ToolPalette({
           <button className="btn btn-ghost btn-sm danger-text" onClick={actions.onClearPage} data-testid="clear-page">
             <Trash2 size={15} /> {t('Seite leeren')}
           </button>
+          <button className="btn btn-ghost btn-sm danger-text" onClick={actions.onClearAll} data-testid="clear-all-pages">
+            <Trash2 size={15} /> {t('Alle Seiten leeren')}
+          </button>
         </>
       )}
 
@@ -201,14 +217,41 @@ export function ToolPalette({
                 className={`color-slot${tools.sticky.color === c ? ' active' : ''}`}
                 style={{ ['--slot' as string]: c }}
                 title={t('Notizfarbe')}
-                onClick={() => setTools((s) => ({ ...s, sticky: { color: c } }))}
+                onMouseDown={(e) => e.preventDefault() /* Notiz bleibt in Bearbeitung */}
+                onClick={() => actions.onStickyStyle({ color: c })}
                 data-testid={`sticky-color-${c.slice(1)}`}
               >
                 <span className="light" />
               </button>
             ))}
           </div>
-          <span className="tool-hint">{t('Auf die Seite tippen = neue Haftnotiz · Notiz antippen = Text bearbeiten · Verschieben/Farbe/Löschen mit „Auswählen“')}</span>
+          <select
+            className="select"
+            value={tools.sticky.font}
+            onChange={(e) => actions.onStickyStyle({ font: e.target.value as FontId })}
+            title={t('Schriftart für Tastatureingabe')}
+            data-testid="sticky-font"
+          >
+            {FONTS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {t(f.label)}
+              </option>
+            ))}
+          </select>
+          <label className="sticky-opacity" title={t('Deckkraft des Notizpapiers – die Schrift bleibt immer voll deckend')}>
+            <span>{t('Deckkraft')}</span>
+            <input
+              type="range"
+              min={15}
+              max={100}
+              step={5}
+              value={Math.round((tools.sticky.opacity ?? 1) * 100)}
+              onChange={(e) => actions.onStickyStyle({ opacity: Number(e.target.value) / 100 })}
+              data-testid="sticky-opacity"
+            />
+            <span className="sticky-opacity-value">{Math.round((tools.sticky.opacity ?? 1) * 100)} %</span>
+          </label>
+          <span className="tool-hint">{t('Tippen = neue Notiz · Notiz antippen = mit Tastatur schreiben · Mit Stift/Textmarker direkt auf die Notiz schreiben · Farbe/Schrift gelten auch für die bearbeitete Notiz')}</span>
         </>
       )}
 
@@ -362,6 +405,42 @@ export function ToolPalette({
         </Popover>
       )}
 
+      {pop?.kind === 'width' && cfg && (
+        <Popover anchor={pop.anchor} onClose={close} testId="width-popover">
+          <div className="popover-title">{t('Stärke {n}', { n: cfg.widthIndex + 1 })}</div>
+          <div className="width-preview" aria-hidden>
+            <svg width="220" height="56" viewBox="0 0 220 56">
+              <path
+                d="M14 34 C 54 8, 86 52, 120 28 S 186 14, 206 30"
+                fill="none"
+                stroke={activeColor(cfg)}
+                strokeOpacity={tl === 'highlighter' ? 0.45 : 1}
+                strokeWidth={Math.min(44, activeWidth(cfg) * (tl === 'highlighter' ? 1 : 1.6))}
+                strokeLinecap={tl === 'highlighter' ? 'butt' : 'round'}
+              />
+            </svg>
+          </div>
+          <div className="width-slider-row">
+            <input
+              type="range"
+              min={WIDTH_RANGE[tl as DrawTool].min}
+              max={WIDTH_RANGE[tl as DrawTool].max}
+              step={WIDTH_RANGE[tl as DrawTool].step}
+              value={activeWidth(cfg)}
+              onChange={(e) => {
+                const widths = [...cfg.widths];
+                widths[cfg.widthIndex] = Number(e.target.value);
+                setDraw({ widths });
+              }}
+              aria-label={t('Stärke')}
+              data-testid="width-slider"
+            />
+            <span className="width-value" data-testid="width-value">{fmtWidth(activeWidth(cfg))} pt</span>
+          </div>
+          <p className="popover-note">{t('Gilt für diesen Stärke-Slot und wird gespeichert.')}</p>
+        </Popover>
+      )}
+
       {pop?.kind === 'dash' && cfg && (
         <Popover anchor={pop.anchor} onClose={close} testId="dash-popover">
           <div className="popover-title">{t('Linienstil')}</div>
@@ -480,6 +559,15 @@ export function ToolPalette({
     </>
   );
 }
+
+/** Punktgröße der Stärke-Slots (px), wächst mit der tatsächlichen Stärke. */
+function widthDot(tool: DrawTool, w: number): { w: number; h: number } {
+  if (tool === 'highlighter') return { w: 16, h: Math.round(Math.min(16, Math.max(3, w / 2.4))) };
+  const d = Math.round(Math.min(18, Math.max(3, 2 + w * 2.6)));
+  return { w: d, h: d };
+}
+
+export const fmtWidth = (w: number) => (Math.round(w * 10) / 10).toLocaleString(undefined, { maximumFractionDigits: 1 });
 
 function ColorGrid({ colors, value, onPick }: { colors: string[]; value: string; onPick: (c: string) => void }) {
   return (

@@ -167,6 +167,9 @@ export function measureTextHeight(t: Pick<TextObj, 'text' | 'font' | 'size' | 'w
   return Math.max(1, layoutText(t).length) * t.size * TEXT_LINE_HEIGHT + 2 * textPadding(t);
 }
 
+/** Deckkraft des Haftnotiz-Papiers (0,15–1). */
+export const stickyOpacity = (t: { opacity?: number }) => (typeof t.opacity === 'number' && Number.isFinite(t.opacity) ? Math.min(1, Math.max(0.15, t.opacity)) : 1);
+
 /** Haftnotiz: Papier mit weichem Schatten und umgeknickter Ecke unten rechts. */
 function drawStickyPaper(ctx: CanvasRenderingContext2D, t: TextObj) {
   const w = t.w;
@@ -205,7 +208,11 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextObj): void {
   ctx.rotate((t.rotation * Math.PI) / 180);
   const pad = textPadding(t);
   if (t.sticky) {
+    // Nur das Papier wird transparent; Text und Handschrift darauf bleiben voll deckend
+    ctx.save();
+    ctx.globalAlpha = stickyOpacity(t);
     drawStickyPaper(ctx, t);
+    ctx.restore();
   } else if (t.background) {
     ctx.fillStyle = t.background;
     roundRect(ctx, -t.w / 2, -t.h / 2, t.w, t.h, Math.min(6, t.h / 4));
@@ -221,6 +228,17 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextObj): void {
   for (const line of lines) {
     ctx.fillText(line, x, y);
     y += t.size * TEXT_LINE_HEIGHT;
+  }
+  // Handschrift auf der Haftnotiz (liegt über Notiz und Text, auf die Notiz zugeschnitten)
+  if (t.sticky && t.ink?.length) {
+    ctx.beginPath();
+    ctx.rect(-t.w / 2, -t.h / 2, t.w, t.h);
+    ctx.clip();
+    for (const s of t.ink) {
+      ctx.globalAlpha = s.tool === 'highlighter' ? 0.42 : 1;
+      drawStroke(ctx, s);
+    }
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }

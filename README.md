@@ -173,6 +173,19 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 - **Dokumentformat:** pNotes speichert `.pnotes` (`application/vnd.pnotes.document+zip`). App-spezifische Kennungen stehen in `shared/brand.ts`.
 - **Installer:** `npm run dist` → `release\pNotes-0.1.0-Setup.exe` (Deutsch/Englisch, Installationsort wählbar, Startmenü + Desktop, `.pnotes`-Zuordnung, Deinstallation über „Apps“, Notizen bleiben erhalten) und `release\pNotes-0.1.0-portable.exe`. Grafiken: `npm run assets` (erzeugt `build\icon.ico`, `build\installerSidebar.bmp`); Deinstallations-Ergänzung in `build\installer.nsh`.
 
+## Neu in 0.3.0: Tabs, Schnellstifte, Lesezeichen, Haftnotizen, Gruppen
+
+- **Geöffnete Dokumente als Tabs** oben in der Titelleiste (Editor und Bibliothek). Klick wechselt, × oder Mittelklick schließt. Pro Dokument merkt sich pNotes Seite, Position und Zoom – auch nach einem Neustart.
+- **8 Schnellstifte** rechts neben „Auswählen“: Ein Klick setzt Werkzeug, Stifttyp, Farbe und Stärke zugleich (z. B. Kugelschreiber schwarz → Marker fett blau). Rechtsklick oder langes Drücken speichert den aktuellen Stift auf diesem Platz. Jeder Stift wird auf einer kleinen Papierfläche gezeigt, damit alle Farben in Hell und Dunkel lesbar sind.
+- **Stärke frei einstellen:** aktiven Stärke-Punkt erneut anklicken → Schieberegler mit Vorschau (Stift/Formen 0,3–16 pt, Marker 3–48 pt).
+- **Lesezeichen:** in der Seitenleiste (Symbol an der Vorschau), im Seitenmenü, per Knopf in der Titelleiste oder mit **B**. Filter oben in der Seitenleiste zeigt nur markierte Seiten (`pages[].bookmark`).
+- **Haftnotizen:**
+  - **Vorlagen** links neben dem Papier (To-do, Wichtig, Frage, Idee, Termin, Merken, Pro & Contra, Leer): auf die Seite ziehen = neue Notiz, auf eine Notiz ziehen = Farbe und Text übernehmen, antippen = Notiz in der Mitte. Eigene Vorlagen über „Als Vorlage“; jede Vorlage hat einen Farb-Button.
+  - **Schreiben** mit Tastatur (Schriftart wählbar: Handschrift, Segoe UI, Georgia, Consolas) und mit Stift/Textmarker direkt auf der Notiz – die Handschrift gehört zur Notiz (`objects[].ink`), wandert mit und ist radierbar.
+  - **Farbe, Größe, Deckkraft:** Farbpunkte färben auch die bearbeitete Notiz um; beim Bearbeiten erscheint unten rechts ein Griff zum Ändern der Größe; der Regler „Deckkraft“ (15–100 %) macht nur das Papier durchsichtig, die Schrift bleibt voll deckend.
+- **Gruppieren:** mehrere Elemente (z. B. Rechteck + Text) auswählen → „Gruppieren“ oder Strg+G; aufheben mit Strg+Umschalt+G. Gruppen werden immer gemeinsam ausgewählt, verschoben, skaliert, gedreht, kopiert und gelöscht.
+- **Alle Seiten leeren:** Radierer-Leiste, Mehr-Menü (⋯) oder Seitenmenü. Im Dialog zwischen aktueller Seite und allen Seiten umschalten und wählen, was entfernt wird; Seiten, Hintergrund/PDF und Lesezeichen bleiben, Strg+Z stellt alles wieder her.
+
 ## Lizenz
 
 pNotes steht unter der [MIT-Lizenz](LICENSE): Du darfst den Code frei nutzen, ändern und weitergeben, auch kommerziell, solange der Copyright-Hinweis erhalten bleibt. Die Software wird ohne Gewährleistung bereitgestellt.

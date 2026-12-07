@@ -167,6 +167,7 @@ export function useToolEngine(env: MutableRefObject<ToolEnv>): ToolEngine {
         wets.current.delete(id);
         env.current.wetAll([...wets.current.values()]);
       },
+      palmThreshold: () => env.current.tools().touch.palmThreshold,
       allowTwoFingerNav: () => {
         const t = env.current.tools();
         return t.fingerDraws && t.touch.twoFingerNav;

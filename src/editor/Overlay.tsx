@@ -1,6 +1,6 @@
 /** DOM-Elemente über der Bühne, die der Ansicht folgen: Kommentar-Pins, Texteditor, Auswahl- und Form-Leiste. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check, Copy, CopyPlus, Crop, Download, ImageDown, MessageSquare, PaintBucket, Palette, PenLine, RotateCcw, RotateCw, Scissors, Stamp, Trash2 } from 'lucide-react';
+import { Check, Copy, CopyPlus, Crop, Download, Group, ImageDown, MessageSquare, PaintBucket, Palette, PenLine, RotateCcw, RotateCw, Scissors, Stamp, Trash2, Ungroup } from 'lucide-react';
 import { STICKY_COLORS } from '../ink/tools';
 import { t, tk } from '../i18n';
 
@@ -9,7 +9,7 @@ const tr = t;
 import type { CommentThread, Page, ShapeObj, TextObj } from '../../shared/types';
 import { INK_COLORS } from '../lib/colors';
 import type { Viewport } from '../ink/InkLayer';
-import { FONT_FAMILIES, TEXT_LINE_HEIGHT, textPadding } from '../ink/render';
+import { FONT_FAMILIES, stickyOpacity, TEXT_LINE_HEIGHT, textPadding } from '../ink/render';
 import { isClosedKind, shapeAngle, shapeOutline } from '../ink/shapes';
 import { frameCorners } from '../ink/transform';
 import { ROTATE_OFFSET_PX } from '../tools/selection';
@@ -75,8 +75,24 @@ export function CommentPins({
 
 // ------------------------------------------------------------ Texteditor
 
-export function TextEditor({ v, pageIndex, obj, onChange, onClose }: { v: Viewport; pageIndex: number; obj: TextObj; onChange: (text: string, h: number) => void; onClose: () => void }) {
+export function TextEditor({
+  v,
+  pageIndex,
+  obj,
+  onChange,
+  onClose,
+  onResize,
+}: {
+  v: Viewport;
+  pageIndex: number;
+  obj: TextObj;
+  onChange: (text: string, h: number) => void;
+  onClose: () => void;
+  /** Haftnotiz: Größe über den Griff unten rechts ändern (Breite/Höhe in pt) */
+  onResize?: (w: number, h: number) => void;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const resize = useRef<{ id: number; x: number; y: number; w: number; h: number } | null>(null);
   const z = v.zoom;
   const [sx, sy] = toScreen(v, pageIndex, obj.cx, obj.cy);
 
@@ -99,7 +115,14 @@ export function TextEditor({ v, pageIndex, obj, onChange, onClose }: { v: Viewpo
     el.style.height = `${h}px`;
   });
 
+  // Griff unten rechts (gedreht mit der Notiz)
+  const a = (obj.rotation * Math.PI) / 180;
+  const hx = (obj.w / 2) * z;
+  const hy = (obj.h / 2) * z;
+  const grip = obj.sticky && onResize ? { x: sx + hx * Math.cos(a) - hy * Math.sin(a), y: sy + hx * Math.sin(a) + hy * Math.cos(a) } : null;
+
   return (
+    <>
     <textarea
       ref={ref}
       className={`text-editor${obj.sticky ? ' sticky-editor' : ''}`}
@@ -114,7 +137,7 @@ export function TextEditor({ v, pageIndex, obj, onChange, onClose }: { v: Viewpo
         transform: `translate(-50%, -50%) rotate(${obj.rotation}deg)`,
         font: `${obj.size * z}px/${TEXT_LINE_HEIGHT} ${FONT_FAMILIES[obj.font]}`,
         color: obj.color,
-        background: obj.background ?? 'transparent',
+        background: obj.background ? (obj.sticky ? alphaColor(obj.background, stickyOpacity(obj)) : obj.background) : 'transparent',
         textAlign: obj.align,
         padding: `${pad * z}px`,
       }}
@@ -129,7 +152,46 @@ export function TextEditor({ v, pageIndex, obj, onChange, onClose }: { v: Viewpo
       }}
       onBlur={onClose}
     />
+    {grip && (
+      <div
+        className="sticky-resize"
+        style={{ left: grip.x, top: grip.y, transform: `translate(-50%, -50%) rotate(${obj.rotation}deg)` }}
+        title={t('Ziehen, um die Größe zu ändern')}
+        data-testid="sticky-resize"
+        onMouseDown={(e) => e.preventDefault() /* kein Fokuswechsel → Notiz bleibt in Bearbeitung */}
+        onPointerDown={(e) => {
+          e.preventDefault(); // Textfeld behält den Fokus
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          resize.current = { id: e.pointerId, x: e.clientX, y: e.clientY, w: obj.w, h: obj.h };
+        }}
+        onPointerMove={(e) => {
+          const r = resize.current;
+          if (!r || r.id !== e.pointerId) return;
+          const dx = e.clientX - r.x;
+          const dy = e.clientY - r.y;
+          const lx = dx * Math.cos(a) + dy * Math.sin(a);
+          const ly = -dx * Math.sin(a) + dy * Math.cos(a);
+          onResize!(r.w + lx / z, r.h + ly / z);
+        }}
+        onPointerUp={() => {
+          resize.current = null;
+          ref.current?.focus();
+        }}
+        onPointerCancel={() => {
+          resize.current = null;
+        }}
+      />
+    )}
+    </>
   );
+}
+
+/** #rrggbb + Deckkraft → rgba() */
+function alphaColor(hex: string, alpha: number): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m || alpha >= 1) return hex;
+  return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})`;
 }
 
 // ------------------------------------------------------------ Auswahl-Leiste
@@ -149,6 +211,10 @@ export interface SelectionActions {
   engraveLabel: string;
   /** nur Haftnotizen ausgewählt → Notizfarben anbieten */
   stickyOnly?: boolean;
+  /** mindestens zwei Elemente ausgewählt → gruppieren */
+  onGroup?: () => void;
+  /** Auswahl enthält eine Gruppe → Gruppierung aufheben */
+  onUngroup?: () => void;
 }
 
 export function SelectionBar({ v, sel, actions }: { v: Viewport; sel: Selection; actions: SelectionActions }) {
@@ -173,6 +239,16 @@ export function SelectionBar({ v, sel, actions }: { v: Viewport; sel: Selection;
       <button className="icon-btn" title={t('Duplizieren (Strg+D)')} onClick={actions.onDuplicate} data-testid="sel-duplicate">
         <CopyPlus size={17} />
       </button>
+      {actions.onGroup && (
+        <button className="icon-btn" title={t('Gruppieren (Strg+G)')} onClick={actions.onGroup} data-testid="sel-group">
+          <Group size={17} />
+        </button>
+      )}
+      {actions.onUngroup && (
+        <button className="icon-btn" title={t('Gruppierung aufheben (Strg+Umschalt+G)')} onClick={actions.onUngroup} data-testid="sel-ungroup">
+          <Ungroup size={17} />
+        </button>
+      )}
       {actions.onCrop && (
         <button className="icon-btn" title={t('Zuschneiden')} onClick={actions.onCrop} data-testid="sel-crop">
           <Crop size={17} />

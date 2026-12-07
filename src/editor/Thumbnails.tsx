@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { FileText, MoreHorizontal, Plus, RotateCw, StickyNote } from 'lucide-react';
+import { Bookmark, FileText, MoreHorizontal, Plus, RotateCw, StickyNote } from 'lucide-react';
 import type { Page, PaperColor } from '../../shared/types';
 import { PaperBackground } from '../paper/PaperBackground';
 import { PdfCanvas } from '../pdf/PdfCanvas';
@@ -22,6 +22,7 @@ export function Thumbnails({
   onMenu,
   onAdd,
   onMove,
+  onToggleBookmark,
 }: {
   pages: Page[];
   defaultSize: { w: number; h: number };
@@ -31,9 +32,13 @@ export function Thumbnails({
   onMenu: (index: number, x: number, y: number) => void;
   onAdd: () => void;
   onMove: (from: number, to: number) => void;
+  onToggleBookmark: (index: number) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null);
+  const bookmarks = pages.reduce((n, p) => n + (p.bookmark ? 1 : 0), 0);
+  const [onlyBookmarks, setOnlyBookmarks] = useState(false);
+  const filtered = onlyBookmarks && bookmarks > 0;
 
   // Aktuelle Seite sichtbar halten
   useEffect(() => {
@@ -45,10 +50,21 @@ export function Thumbnails({
     <aside className="thumbs" aria-label={t('Seiten')} data-testid="thumbs">
       <div className="thumbs-head">
         <span>{t('Seiten')}</span>
-        <span className="thumbs-count">{pages.length}</span>
+        <span className="thumbs-count">{filtered ? `${bookmarks}/${pages.length}` : pages.length}</span>
+        <button
+          className={`icon-btn thumbs-filter${filtered ? ' active' : ''}`}
+          onClick={() => setOnlyBookmarks((v) => !v)}
+          disabled={bookmarks === 0}
+          aria-pressed={filtered}
+          title={bookmarks === 0 ? t('Noch keine Lesezeichen') : filtered ? t('Alle Seiten zeigen') : t('Nur Seiten mit Lesezeichen zeigen ({n})', { n: bookmarks })}
+          data-testid="thumbs-bookmark-filter"
+        >
+          <Bookmark size={14} strokeWidth={1.9} fill={filtered ? 'currentColor' : 'none'} />
+          {bookmarks > 0 && <span className="thumbs-filter-count">{bookmarks}</span>}
+        </button>
       </div>
       <div className="thumbs-list" ref={listRef}>
-        {pages.map((p, i) => (
+        {pages.map((p, i) => (filtered && !p.bookmark ? null : (
           <Thumb
             key={p.id}
             page={p}
@@ -66,8 +82,9 @@ export function Thumbnails({
               setDrag(null);
             }}
             onDragEnd={() => setDrag(null)}
+            onToggleBookmark={onToggleBookmark}
           />
-        ))}
+        )))}
       </div>
       <button className="thumbs-add" onClick={onAdd} data-testid="add-page">
         <Plus size={16} strokeWidth={2} /> {t('Seite hinzufügen')}
@@ -89,6 +106,7 @@ const Thumb = memo(function Thumb({
   onDragOver,
   onDrop,
   onDragEnd,
+  onToggleBookmark,
 }: {
   page: Page;
   index: number;
@@ -102,6 +120,7 @@ const Thumb = memo(function Thumb({
   onDragOver: () => void;
   onDrop: () => void;
   onDragEnd: () => void;
+  onToggleBookmark: (i: number) => void;
 }) {
   const width = THUMB_W;
   const height = Math.round((THUMB_W * size.h) / size.w);
@@ -113,7 +132,7 @@ const Thumb = memo(function Thumb({
   const stickies = page.objects.filter((o) => o.type === 'text' && o.sticky).length;
   return (
     <div
-      className={`thumb${active ? ' active' : ''}${dropTarget ? ' drop-target' : ''}`}
+      className={`thumb${active ? ' active' : ''}${dropTarget ? ' drop-target' : ''}${page.bookmark ? ' bookmarked' : ''}`}
       data-thumb={index}
       data-testid="thumb"
       draggable
@@ -146,6 +165,15 @@ const Thumb = memo(function Thumb({
           )}
         </RotatedBackground>
         <InkThumb page={page} pageW={size.w} pageH={size.h} width={width} height={height} />
+      </button>
+      <button
+        className={`thumb-bookmark${page.bookmark ? ' on' : ''}`}
+        onClick={() => onToggleBookmark(index)}
+        aria-pressed={!!page.bookmark}
+        title={page.bookmark ? t('Lesezeichen entfernen') : t('Lesezeichen setzen')}
+        data-testid="thumb-bookmark"
+      >
+        <Bookmark size={16} strokeWidth={1.9} fill={page.bookmark ? 'currentColor' : 'none'} />
       </button>
       <div className="thumb-footer">
         {page.pdf && <FileText size={11} className="thumb-pdf-badge" aria-label={t('PDF-Seite')} />}

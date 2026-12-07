@@ -51,6 +51,8 @@ export type LineStyle = 'solid' | 'dashed' | 'dotted';
 
 export interface Stroke {
   id: string;
+  /** Gruppe: Elemente mit gleicher groupId werden immer zusammen ausgewählt */
+  groupId?: string;
   tool: InkTool;
   penStyle?: PenStyle;
   color: string;
@@ -78,6 +80,8 @@ export type ShapeKind = 'line' | 'arrow' | 'ellipse' | 'rect' | 'triangle' | 'po
  */
 export interface ShapeObj {
   id: string;
+  /** Gruppe: Elemente mit gleicher groupId werden immer zusammen ausgewählt */
+  groupId?: string;
   type: 'shape';
   kind: ShapeKind;
   points: number[];
@@ -96,6 +100,8 @@ export type TextAlign = 'left' | 'center' | 'right';
 /** Textbox; Position über Mittelpunkt + Drehung (Grad), Maße in pt. */
 export interface TextObj {
   id: string;
+  /** Gruppe: Elemente mit gleicher groupId werden immer zusammen ausgewählt */
+  groupId?: string;
   type: 'text';
   cx: number;
   cy: number;
@@ -110,12 +116,18 @@ export interface TextObj {
   align: TextAlign;
   /** Haftnotiz (Sticky Note): `background` = Notizfarbe, feste Mindestgröße, Schatten. */
   sticky?: boolean;
+  /** Handschrift auf der Haftnotiz: Striche relativ zur Notizmitte (ungedreht), wandern mit der Notiz */
+  ink?: Stroke[];
+  /** Deckkraft des Notizpapiers (0,15–1; fehlt = 1). Schrift und Handschrift bleiben immer voll deckend. */
+  opacity?: number;
   engraved?: boolean;
 }
 
 /** Bild/Sticker; Bilddaten als Data-URL, Zuschnitt normiert (0..1). */
 export interface ImageObj {
   id: string;
+  /** Gruppe: Elemente mit gleicher groupId werden immer zusammen ausgewählt */
+  groupId?: string;
   type: 'image';
   cx: number;
   cy: number;
@@ -173,6 +185,8 @@ export interface Page {
    * neue Lage umgerechnet; nur der Hintergrund (Vorlage/PDF) wird mit diesem Winkel gezeichnet.
    */
   rotation?: PageRotation;
+  /** Seite mit Lesezeichen markiert (Seitenleiste) */
+  bookmark?: boolean;
   strokes: Stroke[];
   /** Formen, Textboxen, Bilder in Zeichenreihenfolge. */
   objects: PageObject[];

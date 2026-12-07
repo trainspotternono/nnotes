@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OpenedFile } from '../shared/types';
 import { useToast } from './components/ui';
 import { importNoahpalle } from './export/importDocument';
 import { t } from './i18n';
 import { api } from './lib/api';
 import { patchNotebook, getNotebook } from './lib/library';
+import { closeTab, loadTabs, openTab, storeTabs, validTabs } from './lib/tabs';
 import { LibraryView, type LibraryLocation } from './library/LibraryView';
 import { EditorView } from './editor/EditorView';
 import { useLibrary } from './state/library';
@@ -48,6 +49,23 @@ export function App(_props: { lang?: string }) {
   const autoSync = !!sync.config?.configured && !!sync.config.autoSync;
   const [opening, setOpening] = useState(false);
 
+  // Geöffnete Dokumente (Tabs oben in der Leiste); bleiben beim Zurück zur Bibliothek offen
+  const [rawTabs, setTabs] = useState<string[]>(loadTabs);
+  const tabs = useMemo(() => (ready ? validTabs(rawTabs, lib) : rawTabs), [ready, rawTabs, lib]);
+  useEffect(() => {
+    if (ready) storeTabs(tabs);
+  }, [ready, tabs]);
+
+  /** Direkt anzeigen (ohne Sync), z. B. beim Wechsel zwischen Tabs */
+  const showNotebook = useCallback(
+    (id: string) => {
+      update((l) => patchNotebook(l, id, { openedAt: Date.now() }));
+      setTabs((ts) => openTab(validTabs(ts, lib), id));
+      setRoute({ view: 'editor', notebookId: id });
+    },
+    [update, lib],
+  );
+
   const openNotebook = useCallback(
     async (id: string) => {
       // Auto-Sync beim Öffnen: aktuellen Stand holen, bevor der Editor lädt
@@ -56,10 +74,9 @@ export function App(_props: { lang?: string }) {
         await sync.run('open');
         setOpening(false);
       }
-      update((l) => patchNotebook(l, id, { openedAt: Date.now() }));
-      setRoute({ view: 'editor', notebookId: id });
+      showNotebook(id);
     },
-    [update, autoSync, sync],
+    [showNotebook, autoSync, sync],
   );
 
   const closeNotebook = useCallback(() => {
@@ -68,6 +85,17 @@ export function App(_props: { lang?: string }) {
     if (autoSync) void sync.run('close');
   }, [autoSync, sync]);
 
+  const closeDocTab = useCallback(
+    (id: string) => {
+      const { tabs: rest, next } = closeTab(tabs, id);
+      setTabs(rest);
+      if (route.view !== 'editor' || route.notebookId !== id) return;
+      if (next) showNotebook(next);
+      else closeNotebook();
+    },
+    [tabs, route, showNotebook, closeNotebook],
+  );
+
   // .pnotes per Doppelklick / „Öffnen mit“ / zweite Instanz: als Notizbuch übernehmen und öffnen
   const toast = useToast();
   const openDoc = useRef<(f: OpenedFile) => void>(() => undefined);
@@ -75,6 +103,7 @@ export function App(_props: { lang?: string }) {
     importNoahpalle(f, update, route.view === 'library' && location.section === 'documents' ? location.folderId : null)
       .then((id) => {
         toast(t('„{name}“ geöffnet', { name: f.name }));
+        setTabs((ts) => openTab(ts, id));
         setRoute({ view: 'editor', notebookId: id });
       })
       .catch((e: Error) => toast(t('„{name}“ konnte nicht geöffnet werden: {error}', { name: f.name, error: e.message })));
@@ -91,7 +120,7 @@ export function App(_props: { lang?: string }) {
   if (route.view === 'editor') {
     const meta = getNotebook(lib, route.notebookId);
     if (meta) {
-      return <EditorView key={meta.id} meta={meta} onBack={closeNotebook} />;
+      return <EditorView key={meta.id} meta={meta} onBack={closeNotebook} tabs={{ ids: tabs, onSwitch: showNotebook, onClose: closeDocTab }} />;
     }
   }
 
@@ -103,5 +132,14 @@ export function App(_props: { lang?: string }) {
     );
   }
 
-  return <LibraryView location={location} onLocation={setLocation} onOpenNotebook={openNotebook} theme={theme} onTheme={setTheme} />;
+  return (
+    <LibraryView
+      location={location}
+      onLocation={setLocation}
+      onOpenNotebook={openNotebook}
+      theme={theme}
+      onTheme={setTheme}
+      tabs={tabs.length > 0 ? { tabs, active: null, onSelect: (id) => void openNotebook(id), onClose: closeDocTab } : undefined}
+    />
+  );
 }

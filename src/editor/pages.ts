@@ -43,6 +43,19 @@ export function clonePage(src: Page): Page {
   };
 }
 
+/** Lesezeichen einer Seite setzen/entfernen. */
+export function toggleBookmark(pages: Page[], index: number): Page[] {
+  const p = pages[index];
+  if (!p) return pages;
+  const next = { ...p };
+  if (p.bookmark) delete next.bookmark;
+  else next.bookmark = true;
+  return pages.map((x, i) => (i === index ? next : x));
+}
+
+/** Indizes aller Seiten mit Lesezeichen. */
+export const bookmarkedPages = (pages: Page[]) => pages.flatMap((p, i) => (p.bookmark ? [i] : []));
+
 export function duplicatePage(pages: Page[], index: number): Page[] {
   const src = pages[index];
   if (!src) return pages;
@@ -161,6 +174,22 @@ export function clearPage(pages: Page[], index: number, cats: Iterable<ClearCate
   const changed = (strokes !== p.strokes && p.strokes.length > 0) || objects !== p.objects || (comments !== p.comments && p.comments.length > 0);
   if (!changed) return pages;
   return pages.map((x, i) => (i === index ? { ...x, strokes, objects, comments } : x));
+}
+
+/** „Alle Seiten leeren“: wie clearPage, für jede Seite des Dokuments (ein Rückgängig-Schritt). */
+export function clearAllPages(pages: Page[], cats: Iterable<ClearCategory> = CLEAR_CATEGORIES): Page[] {
+  const list = [...cats];
+  return pages.reduce((acc, _p, i) => clearPage(acc, i, list), pages);
+}
+
+/** Anzahl je Kategorie über mehrere Seiten. */
+export function countContent(pages: Page[]): Record<ClearCategory, number> {
+  const sum: Record<ClearCategory, number> = { ink: 0, shapes: 0, texts: 0, stickies: 0, images: 0, comments: 0 };
+  for (const p of pages) {
+    const c = countPageContent(p);
+    for (const k of CLEAR_CATEGORIES) sum[k] += c[k];
+  }
+  return sum;
 }
 
 /** Keine Tinte/Objekte (Kommentare zählen hier nicht – für Vorschaubilder/Export). */

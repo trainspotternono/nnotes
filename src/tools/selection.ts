@@ -7,6 +7,7 @@ import { transformItems } from '../editor/doc';
 import type { Selection } from '../editor/store';
 import { hitItem, hitObject, lassoSelect, objectBox, refsBox, refsCount, type Box, type ItemRefs } from '../ink/hit';
 import { strokeBBox } from '../ink/geometry';
+import { expandToGroups } from '../editor/groups';
 
 /** Rahmenauswahl: alles, was den Rahmen berührt (Begrenzungsrahmen schneidet ihn); eingravierte Elemente nicht. */
 export function marqueeSelect(page: Page, rectPts: number[]): ItemRefs {
@@ -30,7 +31,9 @@ export function frameFromBox(b: Box, pad = 4): Frame {
   return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, w: b.maxX - b.minX + 2 * pad, h: b.maxY - b.minY + 2 * pad, angle: 0 };
 }
 
-export function selectionFor(page: Page, pageIndex: number, refs: ItemRefs): Selection | null {
+/** Auswahl samt Rahmen; Gruppen werden immer vollständig ausgewählt. */
+export function selectionFor(page: Page, pageIndex: number, picked: ItemRefs): Selection | null {
+  const refs = expandToGroups(page, picked);
   const box = refsBox(page, refs);
   return box && refsCount(refs) ? { pageIndex, refs, frame: frameFromBox(box) } : null;
 }
@@ -116,9 +119,11 @@ export function createSelectionHandler(mode: 'lasso' | 'tap' | 'select'): ToolHa
         const page = env.pages()[pi];
         const hit = page && hitItem(page, q.x, q.y, (6 * touchScale(p.e)) / p.ctx.zoom);
         if (hit && additive && sel?.pageIndex === pi) {
-          // Umschalt/Strg: Element zur Auswahl hinzufügen bzw. daraus entfernen
-          const toggle = (ids: string[], add: string[]) => (add.length && ids.includes(add[0]) ? ids.filter((x) => x !== add[0]) : [...ids, ...add]);
-          const refs = { strokeIds: toggle(sel.refs.strokeIds, hit.strokeIds), objectIds: toggle(sel.refs.objectIds, hit.objectIds) };
+          // Umschalt/Strg: Element (bzw. seine ganze Gruppe) zur Auswahl hinzufügen oder daraus entfernen
+          const add = expandToGroups(page, hit);
+          const has = [...add.strokeIds, ...add.objectIds].every((id) => sel.refs.strokeIds.includes(id) || sel.refs.objectIds.includes(id));
+          const toggle = (ids: string[], x: string[]) => (has ? ids.filter((id) => !x.includes(id)) : [...new Set([...ids, ...x])]);
+          const refs = { strokeIds: toggle(sel.refs.strokeIds, add.strokeIds), objectIds: toggle(sel.refs.objectIds, add.objectIds) };
           env.ui.set({ selection: selectionFor(page, pi, refs), shapeEdit: null });
           return;
         }
@@ -143,8 +148,8 @@ export function createSelectionHandler(mode: 'lasso' | 'tap' | 'select'): ToolHa
       if (mode === 'tap') {
         const page = env.pages()[p.page.index];
         const hit = page && hitObject(page, q.x, q.y, 4 / p.ctx.zoom);
-        if (hit) {
-          const s: Selection = { pageIndex: p.page.index, refs: { strokeIds: [], objectIds: [hit.id] }, frame: frameFromBox(objectBox(hit), 2) };
+        const s = hit && selectionFor(page, p.page.index, { strokeIds: [], objectIds: [hit.id] });
+        if (s) {
           env.ui.set({ selection: s });
           startDrag({ kind: 'move' }, s, q, env);
         }

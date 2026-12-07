@@ -672,10 +672,10 @@ async function penDrag(c: Ctx, pts: [number, number][], during?: (i: number) => 
   await sleep(150);
 }
 
-async function touch(c: Ctx, type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) {
+async function touch(c: Ctx, type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number, radius = 18) {
   const dbg = c.wc.debugger;
   if (!dbg.isAttached()) dbg.attach('1.3');
-  await dbg.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 7, radiusX: 18, radiusY: 18 }] });
+  await dbg.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 7, radiusX: radius, radiusY: radius }] });
 }
 
 /**
@@ -1178,10 +1178,10 @@ const glideScenario: Scenario = async (c) => {
     await js(c, `document.querySelector('[data-testid=stage]').scrollTop = 0`);
     await sleep(250);
   };
-  const flick = async (holdBeforeRelease = 0) => {
-    await touch(c, 'touchStart', 640, 650);
+  const flick = async (holdBeforeRelease = 0, radius = 18) => {
+    await touch(c, 'touchStart', 640, 650, radius);
     for (let i = 1; i <= 8; i++) {
-      await touch(c, 'touchMove', 640, 650 - i * 35);
+      await touch(c, 'touchMove', 640, 650 - i * 35, radius);
       await sleep(10);
     }
     if (holdBeforeRelease) await sleep(holdBeforeRelease);
@@ -1221,6 +1221,31 @@ const glideScenario: Scenario = async (c) => {
   await touch(c, 'touchEnd', 0, 0);
   assert(Math.abs(stop1 - stop0) <= 1, `Antippen stoppt den Nachlauf (${stop0} → ${stop1})`);
   c.steps.push('Kein Nachlauf nach Anhalten; Antippen stoppt den Nachlauf');
+
+  // 3b) Handballen: Stift schwebt über dem Blatt, Handballen wischt → Ansicht bleibt stehen
+  await toTop();
+  await pen(c, 'mouseMoved', 500, 300, false);
+  await sleep(60);
+  await flick();
+  await sleep(400);
+  assert((await top()) === 0, `Handballen bei schwebendem Stift scrollt nicht (${await top()})`);
+  // … große Kontaktfläche (ohne Stift) scrollt ebenfalls nicht
+  await sleep(900);
+  await flick(0, 32);
+  await sleep(400);
+  assert((await top()) === 0, `Große Kontaktfläche (Handballen) scrollt nicht (${await top()})`);
+  // … kurzes Auflegen mit leichtem Zittern (unter der Totzone) verschiebt nichts
+  await touch(c, 'touchStart', 640, 650);
+  await touch(c, 'touchMove', 643, 645);
+  await touch(c, 'touchMove', 640, 642);
+  await touch(c, 'touchEnd', 0, 0);
+  await sleep(300);
+  assert((await top()) === 0, `Zittern unter der Totzone verschiebt nichts (${await top()})`);
+  // … normaler Finger-Wisch funktioniert danach weiterhin
+  await flick();
+  await sleep(300);
+  assert((await top()) > 150, `Finger-Wisch scrollt weiterhin (${await top()})`);
+  c.steps.push('Handballen: bei schwebendem Stift / großer Fläche / Zittern kein Scrollen; Finger-Wisch ok');
 
   // 4) Stift-Radiertaste: Radierer wird angezeigt, solange der Knopf gedrückt ist
   await toTop();
@@ -1495,7 +1520,316 @@ const cloudSyncScenario: Scenario = async (c) => {
   fs.rmSync(drive, { recursive: true, force: true });
 };
 
-const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario };
+/** Geöffnete Dokumente als Tabs + zuletzt angesehene Seite merken (auch nach Neustart). */
+const tabsScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  await js(c, `localStorage.removeItem('pw.tabs')`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  const indicator = () => js<string>(c, `document.querySelector('[data-testid=page-indicator]')?.textContent ?? ''`);
+  const clickTab = (title: string, sel = '') =>
+    js(c, `[...document.querySelectorAll('[data-testid=doc-tab]')].find((e) => e.textContent.includes(${JSON.stringify(title)}))${sel ? `.querySelector('${sel}')` : ''}.click()`);
+
+  // Dokument 1 mit 4 Seiten, auf eine hintere Seite blättern
+  await createNotebook(c, 'Tab Eins', 'squared', false);
+  await waitFor(c, '[data-testid=editor]');
+  for (let i = 0; i < 3; i++) {
+    await click(c, '[data-testid=toolbar-add-page]');
+    await sleep(250);
+  }
+  await waitUntil(c, `(document.querySelector('[data-testid=page-indicator]')?.textContent ?? '').includes('von 4')`, '4 Seiten');
+  await sleep(900);
+  const remembered = await indicator();
+  assert(!remembered.startsWith('Seite 1 '), `hintere Seite angezeigt (${remembered})`);
+  assert((await count(c, '[data-testid=doc-tab]')) === 1, 'auch bei einem Dokument steht der Tab oben (zum Schließen)');
+
+  // Zurück: Dokument bleibt als Tab offen
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+  assert((await count(c, '[data-testid=doc-tab]')) === 1, 'Bibliothek zeigt den offenen Tab');
+
+  // Dokument 2 öffnen → zwei Tabs oben in der Leiste
+  await createNotebook(c, 'Tab Zwei', 'squared', false);
+  await waitFor(c, '[data-testid=editor]');
+  await waitUntil(c, `document.querySelectorAll('[data-testid=doc-tab]').length === 2`, 'zwei Tabs im Editor');
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=doc-tab].active')?.textContent.includes('Tab Zwei')`), 'Tab Zwei aktiv');
+  await screenshot(c, 'tabs-editor');
+
+  // Zurück zu Dokument 1 → gleiche Seite wie vorher
+  await clickTab('Tab Eins');
+  await waitUntil(c, `document.querySelector('[data-testid=doc-tab].active')?.textContent.includes('Tab Eins')`, 'Tab Eins aktiv');
+  await waitUntil(c, `(document.querySelector('[data-testid=page-indicator]')?.textContent ?? '') === ${JSON.stringify(remembered)}`, `Seite gemerkt (${remembered})`);
+  c.steps.push(`Tabwechsel: „${remembered}“ wiederhergestellt`);
+
+  // Aktiven Tab schließen → Nachbar wird angezeigt, Tableiste verschwindet
+  await clickTab('Tab Eins', '[data-testid=doc-tab-close]');
+  await waitUntil(c, `document.querySelectorAll('[data-testid=doc-tab]').length === 1 && document.querySelector('[data-testid=doc-tab].active')?.textContent.includes('Tab Zwei')`, 'Tab geschlossen, Tab Zwei angezeigt');
+
+  // Nach Neustart: Tab-Liste und Seite bleiben erhalten
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  await waitUntil(c, `document.querySelectorAll('[data-testid=doc-tab]').length === 1`, 'Tab nach Neustart noch offen');
+  await js(c, `[...document.querySelectorAll('[data-testid=item-notebook]')].find((e) => e.textContent.includes('Tab Eins')).querySelector('[data-testid=item-open]').click()`);
+  await waitFor(c, '[data-testid=editor]');
+  await waitUntil(c, `(document.querySelector('[data-testid=page-indicator]')?.textContent ?? '') === ${JSON.stringify(remembered)}`, 'Seite nach Neustart gemerkt');
+  await waitUntil(c, `document.querySelectorAll('[data-testid=doc-tab]').length === 2`, 'wieder zwei Tabs');
+  c.steps.push('Tabs + zuletzt angesehene Seite überstehen Neustart');
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+};
+
+/** Schnellstifte, frei einstellbare Stärke, Lesezeichen und Haftnotiz-Vorlagen (Ziehen auf Seite und Notiz). */
+const werkzeugeScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  await js(c, `['pw.tools.v3', 'pw.stickyTemplates'].forEach((k) => localStorage.removeItem(k))`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  await createNotebook(c, 'Werkzeuge', 'blank', false);
+  await waitFor(c, '[data-page="0"]');
+  await sleep(300);
+  const tools = () => js<{ tool: string; pen: { style: string; colors: string[]; colorIndex: number; widths: number[]; widthIndex: number }; highlighter: { colors: string[]; colorIndex: number; widths: number[]; widthIndex: number }; presets: { tool: string; style: string; color: string; width: number }[] }>(c, `JSON.parse(localStorage.getItem('pw.tools.v3'))`);
+  const dataset = (k: string) => js<string>(c, `document.querySelector('[data-testid=editor]').dataset.${k}`);
+  const nbId = (readJsonFile<{ notebooks: { id: string; title: string }[] }>(path.join(c.dataDir, 'library.json'))!.notebooks.find((n) => n.title === 'Werkzeuge'))!.id;
+  const nbFile = () => readJsonFile<{ pages: { bookmark?: boolean; objects: { type: string; sticky?: boolean; text: string; background: string | null; cx: number; cy: number }[] }[] }>(path.join(c.dataDir, 'notebooks', `${nbId}.json`))!;
+  const center = (sel: string) => js<[number, number]>(c, `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; })()`);
+  const dragFromTo = async (from: [number, number], to: [number, number]) => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 12; i++) pts.push([Math.round(from[0] + ((to[0] - from[0]) * i) / 12), Math.round(from[1] + ((to[1] - from[1]) * i) / 12)]);
+    await drag(c, pts);
+    await sleep(200);
+  };
+
+  // ---- 8 Schnellstifte
+  assert((await count(c, '[data-testid^=pen-preset-]')) === 8, '8 Schnellstifte in der Werkzeugleiste');
+  await click(c, '[data-testid=pen-preset-6]');
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.tool === 'highlighter'`, 'Schnellstift 7 → Textmarker');
+  let s = await tools();
+  assert(s.highlighter.colors[s.highlighter.colorIndex] === s.presets[6].color && s.highlighter.widths[s.highlighter.widthIndex] === s.presets[6].width, 'Farbe + Stärke des Schnellstifts übernommen');
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=pen-preset-6]').classList.contains('active')`), 'Schnellstift als aktiv markiert');
+  await click(c, '[data-testid=pen-preset-2]');
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.tool === 'pen'`, 'Schnellstift 3 → Stift');
+  s = await tools();
+  assert(s.pen.style === 'ballpoint' && s.pen.colors[s.pen.colorIndex] === s.presets[2].color, 'Kugelschreiber rot mit einem Klick');
+  c.steps.push('Schnellstifte: ein Klick wechselt Werkzeug, Stifttyp, Farbe und Stärke');
+
+  // ---- Stärke frei einstellen (aktiven Stärke-Slot erneut klicken)
+  const wi = s.pen.widthIndex;
+  await click(c, `[data-testid=width-${wi}]`);
+  await waitFor(c, '[data-testid=width-popover]');
+  await setInput(c, '[data-testid=width-slider]', '7.5');
+  await sleep(150);
+  s = await tools();
+  assert(s.pen.widths[wi] === 7.5, `Stärke auf 7,5 pt gesetzt (${s.pen.widths[wi]})`);
+  await screenshot(c, 'werkzeuge-staerke');
+  await key(c, 'Escape');
+  // aktuellen Stift (7,5 pt) per Rechtsklick auf Platz 8 speichern
+  await contextMenu(c, '[data-testid=pen-preset-7]');
+  await sleep(150);
+  s = await tools();
+  assert(s.presets[7].tool === 'pen' && s.presets[7].width === 7.5, `Schnellstift 8 gespeichert (${JSON.stringify(s.presets[7])})`);
+  c.steps.push('Stärke per Schieberegler (7,5 pt) und als Schnellstift 8 gespeichert');
+
+  // ---- Lesezeichen
+  await click(c, '[data-testid=toolbar-add-page]');
+  await sleep(200);
+  await click(c, '[data-testid=toolbar-add-page]');
+  await waitUntil(c, `document.querySelectorAll('[data-testid=thumb]').length === 3`, '3 Seiten');
+  await js(c, `document.querySelectorAll('[data-testid=thumb-bookmark]')[0].click()`);
+  await js(c, `document.querySelectorAll('[data-testid=thumb-bookmark]')[2].click()`);
+  await waitUntil(c, `document.querySelectorAll('.thumb.bookmarked').length === 2`, '2 Lesezeichen in der Seitenleiste');
+  await click(c, '[data-testid=thumbs-bookmark-filter]');
+  await waitUntil(c, `document.querySelectorAll('[data-testid=thumb]').length === 2`, 'Filter zeigt nur Seiten mit Lesezeichen');
+  await screenshot(c, 'werkzeuge-lesezeichen');
+  await click(c, '[data-testid=thumbs-bookmark-filter]');
+  await waitUntil(c, `document.querySelectorAll('[data-testid=thumb]').length === 3`, 'Filter aus');
+  await sleep(900);
+  assert(nbFile().pages.map((p) => !!p.bookmark).join() === 'true,false,true', `Lesezeichen gespeichert (${nbFile().pages.map((p) => !!p.bookmark).join()})`);
+  c.steps.push('Lesezeichen: Seiten 1 und 3 markiert, Filter, im Notizbuch gespeichert');
+  await js(c, `document.querySelector('[data-thumb="0"] .thumb-page').click()`);
+  await sleep(500);
+
+  // ---- Haftnotiz-Vorlagen
+  await click(c, '[data-testid=tool-sticky]');
+  await waitFor(c, '[data-testid=sticky-templates]');
+  assert((await count(c, '[data-testid=sticky-template]')) >= 8, 'Vorlagen links neben dem Papier');
+  const objectsBefore = Number(await dataset('objects'));
+  const page0 = await js<{ x: number; y: number; w: number; h: number }>(c, `(() => { const r = document.querySelector('[data-page="0"]').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  const target: [number, number] = [Math.round(page0.x + page0.w * 0.55), Math.round(Math.max(page0.y, 140) + 160)];
+  await dragFromTo(await center('[data-sticky-template=todo]'), target);
+  await waitUntil(c, `Number(document.querySelector('[data-testid=editor]').dataset.objects) === ${objectsBefore + 1}`, 'Vorlage „To-do“ auf die Seite gezogen → neue Haftnotiz');
+  await screenshot(c, 'werkzeuge-vorlage-gezogen');
+  // „Wichtig“ auf dieselbe Notiz ziehen → Farbe + Text übernommen, keine neue Notiz
+  await dragFromTo(await center('[data-sticky-template=important]'), target);
+  await sleep(900);
+  assert(Number(await dataset('objects')) === objectsBefore + 1, 'auf eine Notiz gezogen: keine zusätzliche Notiz');
+  const note = nbFile().pages[0].objects.find((o) => o.sticky)!;
+  assert(note.background?.toUpperCase() === '#D92632' && note.text.includes('To-do') && note.text.includes('Wichtig'), `Vorlage auf Notiz angewendet (${JSON.stringify({ bg: note.background, text: note.text })})`);
+  // Antippen = Notiz in der Mitte
+  await click(c, '[data-sticky-template=question]');
+  await waitUntil(c, `Number(document.querySelector('[data-testid=editor]').dataset.objects) === ${objectsBefore + 2}`, 'Vorlage antippen → neue Notiz');
+  c.steps.push('Haftnotiz-Vorlagen: auf Seite ziehen, auf Notiz ziehen (Farbe + Text), antippen');
+  // eigene Vorlage aus der bearbeiteten Notiz
+  c.wc.sendInputEvent({ type: 'mouseDown', x: target[0], y: target[1], button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: target[0], y: target[1], button: 'left', clickCount: 1 });
+  await waitUntil(c, `!document.querySelector('[data-testid=sticky-template-save]').disabled`, 'Notiz in Bearbeitung → „Als Vorlage“ möglich');
+  const nTpl = await count(c, '[data-testid=sticky-template]');
+  await js(c, `document.querySelector('[data-testid=sticky-template-save]').click()`);
+  await waitUntil(c, `document.querySelectorAll('[data-testid=sticky-template]').length === ${nTpl + 1}`, 'eigene Vorlage gespeichert');
+  await screenshot(c, 'werkzeuge-vorlagen');
+  await js(c, `document.querySelector('[data-testid=sticky-template-delete]').click()`);
+  await waitUntil(c, `document.querySelectorAll('[data-testid=sticky-template]').length === ${nTpl}`, 'eigene Vorlage gelöscht');
+  await key(c, 'Escape');
+  c.steps.push('Eigene Vorlage aus einer Notiz gespeichert und wieder gelöscht');
+
+  // ---- Handschrift auf der Haftnotiz (Stift), danach Farbe + Schriftart der Notiz ändern
+  const stickyNote = () => nbFile().pages[0].objects.find((o) => o.sticky && o.text.includes('Wichtig')) as unknown as { ink?: unknown[]; background: string; font: string };
+  const pageStrokeCount = () => readJsonFile<{ pages: { strokes: unknown[] }[] }>(path.join(c.dataDir, 'notebooks', `${nbId}.json`))!.pages[0].strokes.length;
+  const strokesBefore = pageStrokeCount();
+  await click(c, '[data-testid=pen-preset-0]');
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.tool === 'pen'`, 'Stift gewählt');
+  await drag(c, [target, [target[0] + 15, target[1] + 8], [target[0] + 30, target[1] + 4], [target[0] + 45, target[1] + 12]]);
+  await sleep(900);
+  const pageStrokes = pageStrokeCount();
+  assert(pageStrokes === strokesBefore && (stickyNote().ink?.length ?? 0) === 1, `Strich gehört zur Notiz (Seite ${pageStrokes}, Notiz ${stickyNote().ink?.length ?? 0})`);
+  await screenshot(c, 'werkzeuge-notiz-handschrift');
+  c.steps.push('Handschrift auf der Haftnotiz: Strich liegt auf der Notiz und gehört zu ihr');
+
+  await click(c, '[data-testid=tool-sticky]');
+  c.wc.sendInputEvent({ type: 'mouseDown', x: target[0], y: target[1] + 40, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: target[0], y: target[1] + 40, button: 'left', clickCount: 1 });
+  await waitFor(c, '[data-testid=text-editor]');
+  await click(c, '[data-testid=sticky-color-C5CBD3]');
+  await sleep(150);
+  await selectValue(c, '[data-testid=sticky-font]', 'serif');
+  await sleep(900);
+  // angetippt wurde die oberste Notiz an der Stelle → genau eine Notiz trägt jetzt Slate 300 + Georgia
+  const styled = (nbFile().pages[0].objects as unknown as { sticky?: boolean; background: string; font: string }[]).filter((o) => o.sticky && o.background.toUpperCase() === '#C5CBD3' && o.font === 'serif');
+  assert(styled.length === 1, `Farbe + Schriftart der bearbeiteten Notiz geändert (${styled.length})`);
+  c.steps.push('Haftnotiz: Farbe und Schriftart (Tastatur) der bearbeiteten Notiz geändert');
+  await screenshot(c, 'werkzeuge-notiz-stil');
+  await key(c, 'Escape');
+
+  // ---- Alle Seiten des Dokuments leeren (Mehr-Menü → Dialog mit Umfang „Alle Seiten“) → Rückgängig
+  await click(c, '[data-testid=tool-pen]');
+  await drag(c, [[target[0], target[1] + 300], [target[0] + 60, target[1] + 320], [target[0] + 120, target[1] + 310]]);
+  await sleep(300);
+  await click(c, '[data-testid=more-menu]');
+  await click(c, '[data-testid=ctx-doc-clear]');
+  await waitFor(c, '[data-testid=clear-page-dialog]');
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=clear-page-dialog]').textContent.includes('Alle Seiten leeren')`), 'Dialog „Alle Seiten leeren“');
+  await screenshot(c, 'werkzeuge-alle-seiten-leeren');
+  await click(c, '[data-testid=clear-page-confirm]');
+  await sleep(900);
+  const cleared = nbFile().pages;
+  assert(cleared.length === 3 && cleared.every((p) => p.objects.length === 0) && pageStrokeCount() === 0, 'alle Seiten leer, Seiten bleiben erhalten');
+  assert(cleared.map((p) => !!p.bookmark).join() === 'true,false,true', 'Lesezeichen bleiben');
+  await key(c, 'z', ['control']);
+  await sleep(900);
+  assert(nbFile().pages[0].objects.length > 0, 'Rückgängig stellt alles wieder her');
+  c.steps.push('Alle Seiten leeren: 3 Seiten geleert (Lesezeichen bleiben), Rückgängig stellt wieder her');
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+};
+
+/** Rechteck + Text gruppieren, Haftnotiz-Größe (Griff) und -Deckkraft, Vorlagenfarbe, lesbare Schnellstifte. */
+const gruppenScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  await js(c, `['pw.tools.v3', 'pw.stickyTemplateColors'].forEach((k) => localStorage.removeItem(k))`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  await createNotebook(c, 'Gruppen', 'blank', false);
+  await waitFor(c, '[data-page="0"]');
+  await sleep(300);
+  const nbId = (readJsonFile<{ notebooks: { id: string; title: string }[] }>(path.join(c.dataDir, 'library.json'))!.notebooks.find((n) => n.title === 'Gruppen'))!.id;
+  type Obj = { id: string; type: string; sticky?: boolean; groupId?: string; w: number; h: number; opacity?: number; text?: string };
+  const objs = () => readJsonFile<{ pages: { objects: Obj[] }[] }>(path.join(c.dataDir, 'notebooks', `${nbId}.json`))!.pages[0].objects;
+  const r = await js<{ x: number; y: number }>(c, `(() => { const r = document.querySelector('[data-page="0"]').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y) }; })()`);
+  const cx = r.x + 260;
+  const cy = r.y + 260;
+
+  // ---- Schnellstifte mit Papierfläche
+  assert((await count(c, '.pen-preset-paper')) === 8, 'jeder Schnellstift hat eine Papierfläche als Hintergrund');
+
+  // ---- Rechteck (Formen-Werkzeug) + Text darin
+  await key(c, 's');
+  const rect: [number, number][] = [];
+  const corners: [number, number][] = [[cx - 120, cy - 60], [cx + 120, cy - 60], [cx + 120, cy + 60], [cx - 120, cy + 60], [cx - 120, cy - 60]];
+  for (let s = 0; s < 4; s++) for (let i = 0; i < 20; i++) rect.push([Math.round(corners[s][0] + ((corners[s + 1][0] - corners[s][0]) * i) / 20), Math.round(corners[s][1] + ((corners[s + 1][1] - corners[s][1]) * i) / 20)]);
+  rect.push(corners[0]);
+  await dragHold(c, rect, 0);
+  await waitUntil(c, `Number(document.querySelector('[data-testid=editor]').dataset.objects) === 1`, 'Rechteck eingerastet');
+  await key(c, 'Escape');
+  await key(c, 't');
+  c.wc.sendInputEvent({ type: 'mouseDown', x: cx - 90, y: cy - 15, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: cx - 90, y: cy - 15, button: 'left', clickCount: 1 });
+  await waitFor(c, '[data-testid=text-editor]');
+  await setInput(c, '[data-testid=text-editor]', 'Im Rechteck');
+  await key(c, 'Escape');
+  await sleep(300);
+  await waitUntil(c, `Number(document.querySelector('[data-testid=editor]').dataset.objects) === 2`, 'Text im Rechteck');
+
+  // ---- beide per Auswahlrahmen wählen → Gruppieren
+  await key(c, 'v');
+  await drag(c, [[cx - 160, cy - 100], [cx, cy], [cx + 160, cy + 100]]);
+  await waitFor(c, '[data-testid=sel-group]');
+  await click(c, '[data-testid=sel-group]');
+  await sleep(900);
+  const g = objs();
+  assert(g.length === 2 && !!g[0].groupId && g[0].groupId === g[1].groupId, `Rechteck + Text gruppiert (${JSON.stringify(g.map((o) => o.groupId))})`);
+  assert((await count(c, '[data-testid=sel-ungroup]')) === 1 && (await count(c, '[data-testid=sel-group]')) === 0, 'Leiste bietet jetzt „Gruppierung aufheben“');
+  await screenshot(c, 'gruppe-ausgewaehlt');
+  // Klick daneben, dann nur den Rechteckrand antippen → ganze Gruppe ausgewählt → verschieben bewegt beide
+  c.wc.sendInputEvent({ type: 'mouseDown', x: cx + 230, y: cy + 230, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: cx + 230, y: cy + 230, button: 'left', clickCount: 1 });
+  await sleep(200);
+  await drag(c, [[cx + 120, cy], [cx + 140, cy + 20], [cx + 160, cy + 40]]);
+  await sleep(900);
+  await waitFor(c, '[data-testid=sel-ungroup]');
+  c.steps.push('Gruppieren: Rechteck + Text, Antippen eines Teils wählt und verschiebt die ganze Gruppe');
+  await click(c, '[data-testid=sel-ungroup]');
+  await sleep(900);
+  assert(objs().every((o) => !o.groupId), 'Gruppierung aufgehoben');
+  await key(c, 'g', ['control']); // Auswahl (beide) per Strg+G wieder gruppieren
+  await sleep(900);
+  assert(new Set(objs().map((o) => o.groupId)).size === 1 && !!objs()[0].groupId, 'Strg+G gruppiert erneut');
+  c.steps.push('Gruppierung aufheben + Strg+G');
+  await key(c, 'Escape');
+
+  // ---- Haftnotiz: Größe per Griff, Deckkraft
+  await key(c, 'n');
+  await waitFor(c, '[data-testid=sticky-templates]');
+  c.wc.sendInputEvent({ type: 'mouseDown', x: cx + 330, y: cy - 150, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: cx + 330, y: cy - 150, button: 'left', clickCount: 1 });
+  await waitFor(c, '[data-testid=sticky-resize]');
+  const grip = await js<[number, number]>(c, `(() => { const r = document.querySelector('[data-testid=sticky-resize]').getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; })()`);
+  await drag(c, [grip, [grip[0] + 40, grip[1] + 20], [grip[0] + 90, grip[1] + 50]]);
+  await sleep(200);
+  assert((await count(c, '[data-testid=text-editor]')) === 1, 'Notiz bleibt beim Größe-Ändern in Bearbeitung');
+  await setInput(c, '[data-testid=text-editor]', 'Größer');
+  await setInput(c, '[data-testid=sticky-opacity]', '40');
+  await sleep(200);
+  await key(c, 'Escape');
+  await sleep(900);
+  const note = objs().find((o) => o.sticky)!;
+  const zoomNow = await js<number>(c, `parseInt(document.querySelector('[data-testid=zoom-label]').textContent, 10) / 100`);
+  assert(note.w > 170 + 40 / zoomNow && note.h > 170 + 20 / zoomNow, `Notiz größer gezogen (${Math.round(note.w)} × ${Math.round(note.h)} pt)`);
+  assert(Math.abs((note.opacity ?? 1) - 0.4) < 0.001 && note.text === 'Größer', `Deckkraft 40 % gespeichert (${note.opacity})`);
+  await screenshot(c, 'notiz-groesse-deckkraft');
+  c.steps.push(`Haftnotiz: per Griff auf ${Math.round(note.w)} × ${Math.round(note.h)} pt vergrößert, Deckkraft 40 %`);
+
+  // ---- Vorlagenfarbe ändern
+  await js(c, `document.querySelector('[data-sticky-template=todo]').parentElement.querySelector('[data-testid=sticky-template-color]').click()`);
+  await waitFor(c, '[data-testid=sticky-template-color-popover]');
+  await click(c, '[data-testid=sticky-template-swatch-D92632]');
+  await waitUntil(c, `getComputedStyle(document.querySelector('[data-sticky-template=todo]')).backgroundColor === 'rgb(217, 38, 50)'`, 'Vorlage „To-do“ ist jetzt rot');
+  assert(JSON.parse((await js<string>(c, `localStorage.getItem('pw.stickyTemplateColors')`)) || '{}').todo === '#D92632', 'Vorlagenfarbe gespeichert');
+  await screenshot(c, 'vorlage-farbe');
+  c.steps.push('Vorlagenfarbe per Farb-Button geändert und gespeichert');
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+};
+
+const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario };
 
 export function registerScenario(name: string, fn: Scenario) {
   scenarios[name] = fn;

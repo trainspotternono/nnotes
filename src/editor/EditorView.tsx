@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpDown, ChevronsDownUp, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FilePlus2, FileText,
+  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpDown, Bookmark, ChevronsDownUp, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FilePlus2, FileText,
   FileUp, Hash, Maximize, Settings, MessageSquare, MoreHorizontal, MousePointer2, PanelLeft, Presentation, Redo2, RotateCw, Trash2, Undo2, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import type { ImageObj, NotebookMeta, Page, PaperTemplate, ShapeObj, TextObj } from '../../shared/types';
 import { Menu, PromptDialog, useMenu, useToast, type MenuItem } from '../components/ui';
+import { DocTabs } from '../components/DocTabs';
 import { api } from '../lib/api';
 import { pageSize, TEMPLATE_OPTIONS } from '../lib/formats';
 import { isTitleTaken, patchNotebook, rename } from '../lib/library';
@@ -36,9 +37,17 @@ import { Thumbnails } from './Thumbnails';
 import { TOOL_KEYS, ToolPalette } from './ToolPalette';
 import { ToolDock } from './ToolDock';
 import { StylusIndicator, useStylusMode } from './StylusIndicator';
-import { ClearPageDialog } from './ClearPageDialog';
+import { ClearPageDialog, type ClearScope } from './ClearPageDialog';
 import { UiLayer, type UiLayerHandle } from './UiLayer';
-import { objectBox } from '../ink/hit';
+import { loadView, storeView, type SavedView } from './viewMemory';
+import { PenPresets } from './PenPresets';
+import { canGroup, groupItems, isGrouped, isSingleGroup, ungroupItems } from './groups';
+import { hitObject, objectBox } from '../ink/hit';
+import { inkOn } from '../lib/palette';
+import { makeSticky } from '../tools/misc';
+import { resizeSticky, STICKY_MIN } from '../ink/stickyInk';
+import { StickyTemplates } from './StickyTemplates';
+import { applyTemplateToSticky, builtinTemplates, loadCustomTemplates, loadTemplateColors, storeCustomTemplates, storeTemplateColors, templateFromSticky, type StickyTemplate } from './stickyTemplateData';
 import { rotateShapePoints } from '../ink/shapes';
 
 const pref = {
@@ -71,7 +80,16 @@ function engraveLabelFor(page: Page, refs: { strokeIds: string[]; objectIds: str
   return t('Eingravieren');
 }
 
-export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () => void }) {
+export interface EditorTabs {
+  /** Alle geöffneten Dokumente (Reihenfolge der Leiste) */
+  ids: string[];
+  /** Zu einem anderen geöffneten Dokument wechseln (der Editor hat vorher gespeichert) */
+  onSwitch: (id: string) => void;
+  /** Tab schließen; ist es das aktuelle Dokument, wurde vorher gespeichert */
+  onClose: (id: string) => void;
+}
+
+export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack: () => void; tabs?: EditorTabs }) {
   const { lib, update } = useLibrary();
   const toast = useToast();
   const [hist, setHist] = useState<H.History<Page[]> | null>(null);
@@ -83,7 +101,7 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
   const [renaming, setRenaming] = useState(false);
   const [goto, setGoto] = useState(false);
   /** Seite, für die der „Seite leeren“-Dialog offen ist */
-  const [clearIndex, setClearIndex] = useState<number | null>(null);
+  const [clearDialog, setClearDialog] = useState<{ index: number; scope: ClearScope } | null>(null);
   const stage = useRef<StageHandle>(null);
   const moreMenu = useMenu();
   const zoomMenu = useMenu();
@@ -157,6 +175,30 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
       void save();
     };
   }, [meta.id, save]);
+
+  // ------------------------------------------------------------ Zuletzt angesehene Stelle merken
+  const initialView = useMemo(() => loadView(meta.id), [meta.id]);
+  const viewState = useRef<SavedView | null>(null);
+  const viewTimer = useRef<number | undefined>(undefined);
+  const flushView = useCallback(() => {
+    window.clearTimeout(viewTimer.current);
+    viewTimer.current = undefined;
+    if (viewState.current) storeView(meta.id, viewState.current);
+  }, [meta.id]);
+  const onViewState = useCallback(
+    (v: SavedView) => {
+      viewState.current = v;
+      if (viewTimer.current === undefined) viewTimer.current = window.setTimeout(flushView, 400);
+    },
+    [flushView],
+  );
+  useEffect(() => {
+    window.addEventListener('beforeunload', flushView);
+    return () => {
+      window.removeEventListener('beforeunload', flushView);
+      flushView();
+    };
+  }, [flushView]);
 
   // ------------------------------------------------------------ Werkzeuge, UI-Zustand, Engine
   const [tools, setTools] = useToolState();
@@ -342,8 +384,25 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
             const o = selPage.objects.find((x) => x.id === id);
             return o?.type === 'text' && !!o.sticky;
           }),
+          // Gruppieren nur, wenn noch nicht alles eine einzige Gruppe ist
+          onGroup: canGroup(sel.refs) && !isSingleGroup(selPage, sel.refs) ? () => groupSelection() : undefined,
+          onUngroup: isGrouped(selPage, sel.refs) ? () => ungroupSelection() : undefined,
         }
       : null;
+
+  function groupSelection() {
+    const s = store.get().selection;
+    if (!s || !canGroup(s.refs)) return;
+    apply((p) => groupItems(p, s.pageIndex, s.refs));
+    toast(t('{n} Elemente gruppiert', { n: s.refs.strokeIds.length + s.refs.objectIds.length }));
+  }
+  function ungroupSelection() {
+    const s = store.get().selection;
+    const pg = s && histRef.current?.present[s.pageIndex];
+    if (!s || !pg || !isGrouped(pg, s.refs)) return;
+    apply((p) => ungroupItems(p, s.pageIndex, s.refs));
+    toast(t('Gruppierung aufgehoben'));
+  }
 
   /** Elemente fest in die Seite einbetten (ein Undo-Schritt). */
   function engrave(pageIndex: number, refs: { strokeIds: string[]; objectIds: string[] }) {
@@ -370,6 +429,76 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
     apply((p) => P.rotatePage(p, index, size));
     // Hochformat → Querformat: Seite wird breiter → auf Seitenbreite einpassen, damit sie nicht über den Rand ragt
     if (before.h > before.w) window.setTimeout(() => stage.current?.fit('width'), 30);
+  };
+
+  // ------------------------------------------------------------ Haftnotiz-Vorlagen
+  const stageArea = useRef<HTMLDivElement>(null);
+  const [customTemplates, setCustomTemplates] = useState<StickyTemplate[]>(loadCustomTemplates);
+  const [templateColors, setTemplateColors] = useState<Record<string, string>>(loadTemplateColors);
+  const stickyTemplates = [...builtinTemplates(templateColors), ...customTemplates];
+  /** Vorlagenfarbe ändern: eingebaute Vorlagen merken die Farbe separat, eigene Vorlagen direkt; null = Standardfarbe */
+  const setTemplateColor = (tpl: StickyTemplate, color: string | null) => {
+    if (tpl.builtin) {
+      setTemplateColors((c) => {
+        const next = { ...c };
+        if (color) next[tpl.id] = color;
+        else delete next[tpl.id];
+        storeTemplateColors(next);
+        return next;
+      });
+    } else if (color) {
+      setCustom((l) => l.map((x) => (x.id === tpl.id ? { ...x, color } : x)));
+    }
+  };
+  const setCustom = (fn: (l: StickyTemplate[]) => StickyTemplate[]) =>
+    setCustomTemplates((l) => {
+      const next = fn(l);
+      storeCustomTemplates(next);
+      return next;
+    });
+
+  /** Vorlage an Bildschirmposition: auf eine Haftnotiz → übernehmen, sonst neue Notiz an der Stelle. */
+  const dropTemplate = (tpl: StickyTemplate, clientX: number, clientY: number) => {
+    const at = stage.current?.docAt(clientX, clientY);
+    const page = at && histRef.current?.present[at.page];
+    if (!at || !page) {
+      toast(t('Vorlage auf eine Seite ziehen'));
+      return;
+    }
+    const hit = hitObject(page, at.x, at.y, 2 / view.zoom, ['text']);
+    if (hit && hit.type === 'text' && hit.sticky) {
+      apply((p) => p.map((pg, i) => (i === at.page ? applyTemplateToSticky(pg, hit.id, tpl.text, tpl.color) : pg)));
+      toast(t('Vorlage „{name}“ auf die Notiz angewendet', { name: tpl.label }), { label: t('Rückgängig'), run: undo });
+      return;
+    }
+    const obj = makeSticky(pageSizeAt(at.page), at.x, at.y, tpl.color, tpl.text, tools.sticky.font, tools.sticky.opacity);
+    apply((p) => D.addObjects(p, at.page, [obj]));
+  };
+
+  /** Vorlage angetippt: neue Notiz in der Mitte des sichtbaren Bereichs der aktuellen Seite. */
+  const insertTemplate = (tpl: StickyTemplate) => {
+    const r = stageArea.current?.getBoundingClientRect();
+    const at = r ? stage.current?.docAt(r.left + r.width / 2, r.top + r.height / 2) : null;
+    const sz = pageSizeAt(current);
+    const onPage = at?.page === current;
+    apply((p) => D.addObjects(p, current, [makeSticky(sz, onPage ? at.x : sz.w / 2, onPage ? at.y : sz.h / 3, tpl.color, tpl.text, tools.sticky.font, tools.sticky.opacity)]));
+  };
+
+  const currentStickyRef = ui.textEdit ?? (ui.selection && ui.selection.refs.strokeIds.length === 0 && ui.selection.refs.objectIds.length === 1 ? { pageIndex: ui.selection.pageIndex, id: ui.selection.refs.objectIds[0] } : null);
+  const currentStickyObj = currentStickyRef ? pages?.[currentStickyRef.pageIndex]?.objects.find((o) => o.id === currentStickyRef.id) : undefined;
+  const currentSticky = currentStickyObj && currentStickyObj.type === 'text' && currentStickyObj.sticky ? currentStickyObj : null;
+
+  const saveStickyTemplate = () => {
+    if (!currentSticky) return;
+    const tpl = templateFromSticky(currentSticky, t('Eigene Vorlage'));
+    setCustom((l) => [...l, tpl]);
+    toast(t('Vorlage „{name}“ gespeichert', { name: tpl.label }));
+  };
+
+  const toggleBookmark = (index: number) => {
+    const had = !!histRef.current?.present[index]?.bookmark;
+    apply((p) => P.toggleBookmark(p, index));
+    toast(had ? t('Lesezeichen auf Seite {n} entfernt', { n: index + 1 }) : t('Lesezeichen auf Seite {n} gesetzt', { n: index + 1 }));
   };
 
   const copyPage = (index: number) => {
@@ -464,6 +593,49 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
     }
   };
 
+  // Zuletzt bearbeitete Notiz (eine Auswahlliste nimmt dem Textfeld den Fokus und beendet die Bearbeitung)
+  const lastEdited = useRef<{ pageIndex: number; id: string } | null>(null);
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const te = store.get().textEdit;
+        if (te) lastEdited.current = te;
+      }),
+    [store],
+  );
+  useEffect(() => {
+    if (tools.tool !== 'sticky') lastEdited.current = null;
+  }, [tools.tool]);
+
+  /** Haftnotiz: Farbe/Schrift als Vorgabe merken und auf die bearbeitete bzw. ausgewählte Notiz anwenden. */
+  const onStickyStyle = (patch: Partial<ToolState['sticky']>) => {
+    setTools((s) => ({ ...s, sticky: { ...s.sticky, ...patch } }));
+    const restyle = (o: TextObj): TextObj => ({
+      ...o,
+      ...(patch.font ? { font: patch.font } : {}),
+      ...(patch.color ? { background: patch.color, color: inkOn(patch.color) } : {}),
+      ...(patch.opacity !== undefined ? { opacity: Math.min(1, Math.max(0.15, patch.opacity)) } : {}),
+    });
+    const te = store.get().textEdit;
+    const teObj = te && histRef.current?.present[te.pageIndex]?.objects.find((o) => o.id === te.id);
+    if (te && teObj?.type === 'text' && teObj.sticky) {
+      env.current.replace((p) => D.updateObject<TextObj>(p, te.pageIndex, te.id, restyle));
+      return;
+    }
+    const last = lastEdited.current;
+    const lastObj = last && histRef.current?.present[last.pageIndex]?.objects.find((o) => o.id === last.id);
+    if (last && lastObj?.type === 'text' && lastObj.sticky) {
+      apply((p) => D.updateObject<TextObj>(p, last.pageIndex, last.id, restyle));
+      return;
+    }
+    const sel = store.get().selection;
+    if (!sel || sel.refs.strokeIds.length) return;
+    const ids = new Set(sel.refs.objectIds);
+    const page = histRef.current?.present[sel.pageIndex];
+    if (!page || !page.objects.some((o) => ids.has(o.id) && o.type === 'text' && o.sticky)) return;
+    apply((p) => p.map((pg, i) => (i !== sel.pageIndex ? pg : { ...pg, objects: pg.objects.map((o) => (ids.has(o.id) && o.type === 'text' && o.sticky ? restyle(o) : o)) })));
+  };
+
   // ------------------------------------------------------------ Kommentare
   const commentActions: CommentActions = {
     onCreate: (text) => {
@@ -520,6 +692,10 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
       } else if (e.ctrlKey && k === 'd' && s.selection) {
         e.preventDefault();
         duplicateSelection();
+      } else if (e.ctrlKey && k === 'g' && s.selection) {
+        e.preventDefault(); // Strg+G gruppieren, Strg+Umschalt+G Gruppierung aufheben
+        if (e.shiftKey) ungroupSelection();
+        else groupSelection();
       } else if (e.ctrlKey && k === 'a') {
         e.preventDefault();
         selectAll();
@@ -551,6 +727,9 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
       } else if (!e.ctrlKey && !e.altKey && !e.metaKey && k === 'r') {
         e.preventDefault(); // R: aktuelle Seite drehen
         rotate(current);
+      } else if (!e.ctrlKey && !e.altKey && !e.metaKey && k === 'b') {
+        e.preventDefault(); // B: Lesezeichen der aktuellen Seite
+        toggleBookmark(current);
       } else if (!e.ctrlKey && !e.altKey && !e.metaKey && TOOL_KEYS[k]) {
         const tool: Tool = TOOL_KEYS[k];
         setTools((st) => selectTool(st, tool));
@@ -585,6 +764,12 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
         onSelect: () => pastePage(index),
       },
       { id: 'page-rotate', label: t('Seite drehen (90° im Uhrzeigersinn)'), icon: <RotateCw size={16} />, onSelect: () => rotate(index) },
+      {
+        id: 'page-bookmark',
+        label: pages[index]?.bookmark ? t('Lesezeichen entfernen') : t('Lesezeichen setzen'),
+        icon: <Bookmark size={16} />,
+        onSelect: () => toggleBookmark(index),
+      },
       'separator',
       { id: 'page-up', label: t('Nach vorne'), icon: <ArrowUp size={16} />, disabled: index === 0, onSelect: () => apply((p) => P.movePage(p, index, index - 1)) },
       { id: 'page-down', label: t('Nach hinten'), icon: <ArrowDown size={16} />, disabled: index === pages.length - 1, onSelect: () => apply((p) => P.movePage(p, index, index + 1)) },
@@ -610,7 +795,14 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
           ]
         : []),
       'separator',
-      { id: 'page-clear', label: t('Seite leeren'), icon: <Eraser size={16} />, disabled: !!pages[index] && !P.pageHasContent(pages[index]), onSelect: () => setClearIndex(index) },
+      { id: 'page-clear', label: t('Seite leeren'), icon: <Eraser size={16} />, disabled: !!pages[index] && !P.pageHasContent(pages[index]), onSelect: () => setClearDialog({ index, scope: 'page' }) },
+      {
+        id: 'doc-clear',
+        label: t('Alle Seiten leeren …'),
+        icon: <Eraser size={16} />,
+        disabled: !pages.some(P.pageHasContent),
+        onSelect: () => setClearDialog({ index, scope: 'all' }),
+      },
       {
         id: 'page-delete',
         label: pages.length === 1 ? t('Seite leeren') : t('Seite löschen'),
@@ -663,6 +855,16 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
               if (te) env.current.replace((p) => D.updateObject<TextObj>(p, te.pageIndex, te.id, (o) => ({ ...o, text, h: Math.max(h, measureTextHeight({ ...o, text })) })));
             }}
             onClose={() => store.set({ textEdit: null })}
+            onResize={(w, h) => {
+              const te = store.get().textEdit;
+              if (!te) return;
+              env.current.replace((p) =>
+                D.updateObject<TextObj>(p, te.pageIndex, te.id, (o) => {
+                  const minH = measureTextHeight({ ...o, w: Math.max(STICKY_MIN, w) });
+                  return resizeSticky(o, w, Math.max(h, minH));
+                }),
+              );
+            }}
           />
         )}
         {sel && selectionActions && !ui.lasso && <SelectionBar v={v} sel={sel} actions={selectionActions} />}
@@ -710,11 +912,17 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
     );
   }
 
-  const goBack = async () => {
+  /** Vor dem Verlassen: offene Textbearbeitung abschließen, speichern, Stelle merken */
+  const leave = async () => {
     store.set({ textEdit: null });
     await save();
+    flushView();
+  };
+  const goBack = async () => {
+    await leave();
     onBack();
   };
+  const showTabs = !!tabs && tabs.ids.length > 0;
 
   return (
     <div
@@ -738,14 +946,34 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
         <button className={`icon-btn${showThumbs ? ' active' : ''}`} onClick={toggleThumbs} title={t('Seitenleiste ein/aus')} data-testid="toggle-thumbs">
           <PanelLeft size={18} strokeWidth={1.7} />
         </button>
-        <button className="editor-title-btn" onClick={() => setRenaming(true)} title={t('Umbenennen')}>
-          {titleNow}
-        </button>
+        {tabs && showTabs ? (
+          <DocTabs
+            tabs={tabs.ids}
+            active={meta.id}
+            onSelect={(id) => void leave().then(() => tabs.onSwitch(id))}
+            onClose={(id) => (id === meta.id ? void leave().then(() => tabs.onClose(id)) : tabs.onClose(id))}
+            onActiveClick={() => setRenaming(true)}
+          />
+        ) : (
+          <button className="editor-title-btn" onClick={() => setRenaming(true)} title={t('Umbenennen')}>
+            {titleNow}
+          </button>
+        )}
         <span className="editor-page-indicator" data-testid="page-indicator">
           {pages ? t('Seite {n} von {total}', { n: current + 1, total: pages.length }) : ''}
         </span>
         <button className="btn btn-ghost btn-sm nav-action" onClick={() => rotate(current)} disabled={!pages} title={t('Aktuelle Seite im Uhrzeigersinn drehen (R)')} data-testid="rotate-page">
           <RotateCw size={16} strokeWidth={1.8} /> {t('Drehen')}
+        </button>
+        <button
+          className={`icon-btn nav-action${pages?.[current]?.bookmark ? ' active' : ''}`}
+          onClick={() => toggleBookmark(current)}
+          disabled={!pages}
+          aria-pressed={!!pages?.[current]?.bookmark}
+          title={pages?.[current]?.bookmark ? t('Lesezeichen entfernen (B)') : t('Lesezeichen setzen (B)')}
+          data-testid="bookmark-page"
+        >
+          <Bookmark size={17} strokeWidth={1.8} fill={pages?.[current]?.bookmark ? 'currentColor' : 'none'} />
         </button>
         <span className="nav-spacer" />
         <button className="btn btn-ghost btn-sm nav-action" onClick={() => setExporting(true)} disabled={!pages} title={t('Exportieren: PDF, PNG oder .pnotes (Strg+E)')} data-testid="export-open">
@@ -783,6 +1011,8 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
           <MousePointer2 size={17} strokeWidth={1.8} />
           <span>{t('Auswählen')}</span>
         </button>
+        <div className="toolbar-sep" />
+        <PenPresets tools={tools} setTools={setTools} />
 
         <div className="toolbar-spacer" />
 
@@ -832,10 +1062,11 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
             }}
             onAdd={() => addPage(pages.length)}
             onMove={(from, to) => apply((p) => P.movePage(p, from, to))}
+            onToggleBookmark={toggleBookmark}
           />
         )}
         {/* Bearbeitungsbereich mit frei verschiebbarer Zeichenleiste */}
-        <div className="stage-area">
+        <div className="stage-area" ref={stageArea}>
           {pages ? (
             <PageStage
               ref={stage}
@@ -854,9 +1085,23 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
                 </>
               }
               renderOverlay={renderOverlay}
+              initialView={initialView}
+              onViewState={onViewState}
             />
           ) : (
             <div className="stage stage-loading" />
+          )}
+          {tools.tool === 'sticky' && pages && (
+            <StickyTemplates
+              templates={stickyTemplates}
+              onDrop={dropTemplate}
+              onInsert={insertTemplate}
+              onSaveCurrent={saveStickyTemplate}
+              canSaveCurrent={!!currentSticky}
+              onDelete={(tpl) => setCustom((l) => l.filter((x) => x.id !== tpl.id))}
+              onColor={setTemplateColor}
+              colorChanged={(tpl) => !!templateColors[tpl.id]}
+            />
           )}
           <ToolDock largeUi={tools.touch.largeUi}>
             <ToolPalette
@@ -864,7 +1109,8 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
               setTools={setTools}
               stylusTool={stylusTool}
               actions={{
-                onClearPage: () => setClearIndex(current),
+                onClearPage: () => setClearDialog({ index: current, scope: 'page' }),
+                onClearAll: () => setClearDialog({ index: current, scope: 'all' }),
                 onSelectAll: selectAll,
                 onInsertImage: () => fileInput.current?.click(),
                 onInsertSticker: (emoji) => {
@@ -874,6 +1120,7 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
                 onCrop: () => selectionActions?.onCrop?.(),
                 canCrop: !!selectionActions?.onCrop,
                 onTextStyle,
+                onStickyStyle,
                 commentsOpen: ui.commentsOpen,
                 openComments,
                 onToggleComments: () => store.set((s) => ({ commentsOpen: !s.commentsOpen })),
@@ -914,7 +1161,7 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
             { id: 'settings', label: t('Einstellungen (Sprache) …'), icon: <Settings size={16} />, onSelect: openSettings },
             'separator',
             ...pageItems(current).filter(
-              (i) => i === 'separator' || i.id.startsWith('template-') || ['page-duplicate', 'page-copy', 'page-paste', 'page-rotate', 'page-clear', 'page-delete'].includes(i.id),
+              (i) => i === 'separator' || i.id.startsWith('template-') || ['page-duplicate', 'page-copy', 'page-paste', 'page-rotate', 'page-clear', 'doc-clear', 'page-delete'].includes(i.id),
             ),
           ]}
         />
@@ -1018,18 +1265,24 @@ export function EditorView({ meta, onBack }: { meta: NotebookMeta; onBack: () =>
           onClose={() => setRenaming(false)}
         />
       )}
-      {clearIndex !== null && pages?.[clearIndex] && (
+      {clearDialog && pages?.[clearDialog.index] && (
         <ClearPageDialog
-          page={pages[clearIndex]}
-          pageIndex={clearIndex}
-          onConfirm={(cats) => {
-            const i = clearIndex;
+          pages={pages}
+          pageIndex={clearDialog.index}
+          initialScope={clearDialog.scope}
+          onConfirm={(cats, scope) => {
+            const i = clearDialog.index;
             // offene Bearbeitungen auf entfernten Inhalten beenden
             store.set({ selection: null, shapeEdit: null, textEdit: null, cropImage: null, ...(cats.includes('comments') ? { activeThread: null, pendingComment: null } : {}) });
-            apply((p) => P.clearPage(p, i, cats));
-            toast(t('Seite {n} geleert', { n: i + 1 }), { label: t('Rückgängig'), run: undo });
+            if (scope === 'all') {
+              apply((p) => P.clearAllPages(p, cats));
+              toast(t('Alle {n} Seiten geleert', { n: pages.length }), { label: t('Rückgängig'), run: undo });
+            } else {
+              apply((p) => P.clearPage(p, i, cats));
+              toast(t('Seite {n} geleert', { n: i + 1 }), { label: t('Rückgängig'), run: undo });
+            }
           }}
-          onClose={() => setClearIndex(null)}
+          onClose={() => setClearDialog(null)}
         />
       )}
       {goto && pages && (

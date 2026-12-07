@@ -1,14 +1,17 @@
 /**
- * „Seite leeren“: auswählen, welche Inhalte von der Seite entfernt werden – Handschrift, Formen,
+ * „Seite leeren“ / „Alle Seiten leeren“: Umfang (diese Seite oder alle Seiten des Dokuments) und
+ * auswählen, welche Inhalte von der Seite entfernt werden – Handschrift, Formen,
  * Texte, Haftnotizen, Bilder, Kommentare. Standard: alles. Die letzte Auswahl wird gemerkt.
  * Hintergrund (Vorlage/PDF) bleibt; Rückgängig stellt alles wieder her.
  */
 import { useState } from 'react';
 import { Check, Image as ImageIcon, MessageSquare, PenLine, Shapes, StickyNote, Type } from 'lucide-react';
 import type { Page } from '../../shared/types';
-import { Modal } from '../components/ui';
+import { Modal, Segmented } from '../components/ui';
 import { t, tk } from '../i18n';
-import { CLEAR_CATEGORIES, countPageContent, type ClearCategory } from './pages';
+import { CLEAR_CATEGORIES, countContent, type ClearCategory } from './pages';
+
+export type ClearScope = 'page' | 'all';
 
 const PREF = 'pw.clearCats';
 
@@ -43,17 +46,20 @@ function savePref(s: Set<ClearCategory>) {
 }
 
 export function ClearPageDialog({
-  page,
+  pages,
   pageIndex,
+  initialScope = 'page',
   onConfirm,
   onClose,
 }: {
-  page: Page;
+  pages: Page[];
   pageIndex: number;
-  onConfirm: (cats: ClearCategory[]) => void;
+  initialScope?: ClearScope;
+  onConfirm: (cats: ClearCategory[], scope: ClearScope) => void;
   onClose: () => void;
 }) {
-  const counts = countPageContent(page);
+  const [scope, setScope] = useState<ClearScope>(pages.length > 1 ? initialScope : 'page');
+  const counts = countContent(scope === 'all' ? pages : [pages[pageIndex]]);
   const [sel, setSel] = useState<Set<ClearCategory>>(loadPref);
   const available = CLEAR_CATEGORIES.filter((c) => counts[c] > 0);
   const chosen = available.filter((c) => sel.has(c));
@@ -70,7 +76,7 @@ export function ClearPageDialog({
 
   return (
     <Modal
-      title={t('Seite {n} leeren', { n: pageIndex + 1 })}
+      title={scope === 'all' ? t('Alle Seiten leeren') : t('Seite {n} leeren', { n: pageIndex + 1 })}
       onClose={onClose}
       width={440}
       testId="clear-page-dialog"
@@ -84,7 +90,7 @@ export function ClearPageDialog({
             disabled={total === 0}
             onClick={() => {
               savePref(sel);
-              onConfirm(chosen);
+              onConfirm(chosen, scope);
               onClose();
             }}
             data-testid="clear-page-confirm"
@@ -95,8 +101,21 @@ export function ClearPageDialog({
         </>
       }
     >
+      {pages.length > 1 && (
+        <div className="clear-scope">
+          <Segmented
+            value={scope}
+            options={[
+              { id: 'page', label: t('Seite {n}', { n: pageIndex + 1 }) },
+              { id: 'all', label: t('Alle {n} Seiten', { n: pages.length }) },
+            ]}
+            onChange={setScope}
+            testId="clear-scope"
+          />
+        </div>
+      )}
       {available.length === 0 ? (
-        <p className="modal-text">{t('Diese Seite ist bereits leer.')}</p>
+        <p className="modal-text">{scope === 'all' ? t('Alle Seiten sind bereits leer.') : t('Diese Seite ist bereits leer.')}</p>
       ) : (
         <>
           <div className="clear-head">
