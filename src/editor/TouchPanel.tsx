@@ -4,6 +4,7 @@
  * Zwei-Seiten-Modus und Kalibrierung der Stiftspitzen über die gemeldete Kontaktgröße.
  */
 import { useEffect, useRef, useState } from 'react';
+import { CustomColorRow } from '../components/CustomColor';
 import { Columns2, Eraser, Highlighter, PenLine, Ruler } from 'lucide-react';
 import { Modal, Popover, Segmented, Toggle } from '../components/ui';
 import { HIGHLIGHTER_COLORS, INK_COLORS } from '../lib/colors';
@@ -168,6 +169,9 @@ export function DualChips({ tools, setTools }: { tools: ToolState; setTools: Set
                 />
               ))}
             </div>
+          )}
+          {p.tool !== 'eraser' && (
+            <CustomColorRow value={p.color} onPick={(c) => setPreset(edit.side, { color: c })} testId="dual-custom-color" />
           )}
           <div className="toolbar-group">
             {PRESET_WIDTHS[p.tool].map((w, i) => (

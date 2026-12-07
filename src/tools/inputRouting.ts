@@ -62,6 +62,13 @@ function applyThick(t: ToolState): ToolState {
   return { ...t, [t.tool]: { ...cfg, widths: cfg.widths.map((w) => w * t.touch.thickFactor) } } as ToolState;
 }
 
+/** Farbe für diese eine Geste setzen (aktiver Farbslot von Stift/Textmarker; Radierer bleibt). */
+export function withTipColor(t: ToolState, color: string | null): ToolState {
+  if (!color || (t.tool !== 'pen' && t.tool !== 'highlighter')) return t;
+  const cfg = t[t.tool];
+  return { ...t, [t.tool]: { ...cfg, colors: cfg.colors.map((c, i) => (i === cfg.colorIndex ? color : c)) } } as ToolState;
+}
+
 export interface RouteInfo {
   pointerType: string;
   width?: number;
@@ -100,5 +107,7 @@ export function routeInput(t: ToolState, info: RouteInfo, rect: { left: number; 
     tools = applyPreset(t, side === 'left' ? t.dual.left : t.dual.right);
   }
   if (cls === 'thick') tools = applyThick(tools);
+  // Whiteboard-Stift: eigene Farbe je Spitze (nur Touch-Kontakte mit Spitzen-Erkennung)
+  if (info.pointerType === 'touch' && t.touch.tipDetect) tools = withTipColor(tools, cls === 'thick' ? t.touch.thickColor : t.touch.thinColor);
   return { tool: tools.tool, tools, cls, side };
 }

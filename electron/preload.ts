@@ -13,6 +13,14 @@ const api: PapierwerkApi = {
   getDataPath: () => ipcRenderer.invoke('app:data-path'),
   openDataFolder: () => ipcRenderer.invoke('app:open-data-folder'),
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
+  automatedTest: process.argv.includes('--rp-automated-test'),
+  setFullScreen: (on) => ipcRenderer.invoke('window:set-fullscreen', on),
+  isFullScreen: () => ipcRenderer.invoke('window:is-fullscreen'),
+  onFullScreenChanged: (cb) => {
+    const listener = (_e: unknown, on: boolean) => cb(!!on);
+    ipcRenderer.on('window:fullscreen-changed', listener);
+    return () => ipcRenderer.removeListener('window:fullscreen-changed', listener);
+  },
   onSystemThemeChanged: (cb) => {
     const listener = (_e: unknown, theme: 'light' | 'dark') => cb(theme);
     ipcRenderer.on('theme:system-changed', listener);

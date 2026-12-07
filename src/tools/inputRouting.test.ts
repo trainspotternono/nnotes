@@ -71,6 +71,30 @@ describe('routeInput', () => {
   });
 });
 
+describe('Whiteboard-Stift: Farbe je Spitze', () => {
+  const t = withTouch({ tipDetect: true, tipThreshold: 12, thinColor: '#CC0000', thickColor: '#737373' });
+  it('dünne Spitze → eigene Farbe, dicke Spitze → eigene Farbe (dicker)', () => {
+    const thin = routeInput(t, info({ width: 5, height: 5 }), rect)!;
+    expect([thin.cls, activeColor(thin.tools.pen)]).toEqual(['fine', '#CC0000']);
+    const thick = routeInput(t, info({ width: 16, height: 16 }), rect)!;
+    expect([thick.cls, activeColor(thick.tools.pen)]).toEqual(['thick', '#737373']);
+    expect(activeWidth(thick.tools.pen)).toBeGreaterThan(activeWidth(thin.tools.pen));
+    // gespeicherte Stiftfarben bleiben unverändert (nur diese eine Geste)
+    expect(activeColor(t.pen)).toBe(activeColor(DEFAULT_TOOLS.pen));
+  });
+  it('dicke Spitze als Textmarker übernimmt die Farbe; als Radierer nicht', () => {
+    const hl = routeInput({ ...t, touch: { ...t.touch, thickAction: 'highlighter' } }, info({ width: 16, height: 16 }), rect)!;
+    expect([hl.tool, activeColor(hl.tools.highlighter)]).toEqual(['highlighter', '#737373']);
+    expect(routeInput({ ...t, touch: { ...t.touch, thickAction: 'eraser' } }, info({ width: 16, height: 16 }), rect)!.tool).toBe('eraser');
+  });
+  it('„Wie Stift“ (null), ohne Spitzen-Erkennung oder mit echtem Stift: aktuelle Stiftfarbe', () => {
+    const auto = routeInput(withTouch({ tipDetect: true, thinColor: null }), info(), rect)!;
+    expect(activeColor(auto.tools.pen)).toBe(activeColor(DEFAULT_TOOLS.pen));
+    expect(activeColor(routeInput({ ...t, touch: { ...t.touch, tipDetect: false } }, info(), rect)!.tools.pen)).toBe(activeColor(DEFAULT_TOOLS.pen));
+    expect(activeColor(routeInput(t, info({ pointerType: 'pen' }), rect)!.tools.pen)).toBe(activeColor(DEFAULT_TOOLS.pen));
+  });
+});
+
 describe('Undo bei parallelen Gesten', () => {
   it('zwei Transaktionen mit gleichem Ausgangsstand ergeben einen Undo-Schritt', () => {
     let h = H.createHistory('A');

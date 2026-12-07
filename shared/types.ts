@@ -303,7 +303,13 @@ export interface PapierwerkApi {
   getDataPath(): Promise<string>;
   openDataFolder(): Promise<void>;
   setTheme(theme: 'system' | 'light' | 'dark'): Promise<'light' | 'dark'>;
+  /** Automatischer Test (Smoke-Test): keine Erststart-Inhalte wie die Bedienungsanleitung */
+  automatedTest?: boolean;
   onSystemThemeChanged(cb: (theme: 'light' | 'dark') => void): () => void;
+  /** Vollbild ein/aus (ohne Argument: umschalten); liefert den neuen Zustand */
+  setFullScreen(on?: boolean): Promise<boolean>;
+  isFullScreen(): Promise<boolean>;
+  onFullScreenChanged(cb: (on: boolean) => void): () => void;
   /** Speichert eine Datei (PDF) inhaltsadressiert und liefert die Asset-ID. */
   assetPut(data: Uint8Array, ext: 'pdf'): Promise<string>;
   assetGet(id: string, ext: 'pdf'): Promise<Uint8Array | null>;

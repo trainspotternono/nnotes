@@ -10,6 +10,8 @@ import { LibraryView, type LibraryLocation } from './library/LibraryView';
 import { EditorView } from './editor/EditorView';
 import { useLibrary } from './state/library';
 import { useSync } from './state/sync';
+import { initFullScreen } from './lib/fullscreen';
+import { hasManual, manualSeeded, markManualSeeded, seedManual } from './lib/manual';
 
 export type ThemeSetting = 'system' | 'light' | 'dark';
 
@@ -46,6 +48,29 @@ export function App(_props: { lang?: string }) {
   const [location, setLocation] = useState<LibraryLocation>({ section: 'documents', folderId: null });
 
   const sync = useSync();
+  useEffect(() => initFullScreen(), []);
+
+  // Bedienungsanleitung beim ersten Start in die Bibliothek legen (bleibt, bis man sie selbst löscht).
+  // „Angelegt“ gilt erst, wenn sie wirklich in der Bibliothek steht; sonst bis zu 3 Versuche pro Programmstart.
+  const manualTry = useRef({ busy: false, tries: 0 });
+  useEffect(() => {
+    if (!ready) return;
+    if (hasManual(lib)) {
+      markManualSeeded();
+      return;
+    }
+    const testMode = api.automatedTest && localStorage.getItem('pw.manualTest') !== 'on';
+    const m = manualTry.current;
+    if (testMode || manualSeeded() || m.busy || m.tries >= 3) return;
+    m.busy = true;
+    m.tries++;
+    seedManual(lib, api.saveNotebook, update)
+      .catch((e: Error) => console.error('Bedienungsanleitung:', e?.message ?? e))
+      .finally(() => {
+        m.busy = false;
+      });
+  }, [ready, lib, update]);
+
   const autoSync = !!sync.config?.configured && !!sync.config.autoSync;
   const [opening, setOpening] = useState(false);
 

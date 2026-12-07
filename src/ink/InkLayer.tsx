@@ -45,6 +45,25 @@ export function pageTransform(ctx: CanvasRenderingContext2D, v: Viewport, pageIn
   }
 }
 
+/**
+ * Seiten-Zwischenspeicher fürs Scrollen: Der Inhalt einer Seite (Striche, Formen, Texte, Bilder) wird einmal
+ * in Gerätepixeln gerendert und danach beim Scrollen nur noch verschoben. Das spart auf schwächeren Geräten
+ * mit hoher Pixeldichte (z. B. Surface, devicePixelRatio 2) den Großteil der Arbeit pro Bildschirmframe.
+ * Neu gerendert wird nur, wenn sich die Seite, die ausgeblendeten Elemente, der Zoom oder die Pixeldichte ändern.
+ */
+interface PageCache {
+  page: Page;
+  hidden: Set<string>;
+  zoom: number;
+  dpr: number;
+  ink: HTMLCanvasElement;
+  hl: HTMLCanvasElement | null;
+}
+/** größte zwischengespeicherte Seite in Gerätepixeln (darüber wird direkt gezeichnet, z. B. bei starkem Zoom) */
+export const MAX_PAGE_CACHE_PIXELS = 16_000_000;
+/** Während des Zoomens wird direkt gezeichnet; erst wenn der Zoom so lange ruht, entsteht der Zwischenspeicher. */
+const ZOOM_SETTLE_MS = 140;
+
 export const viewDocRect = (v: Viewport) => ({ x: (v.scrollLeft - v.offsetX) / v.zoom, y: (v.scrollTop - v.offsetY) / v.zoom, w: v.width / v.zoom, h: v.height / v.zoom });
 
 /**
@@ -61,6 +80,9 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
   const state = useRef({ pages, hidden });
   const frame = useRef<number | null>(null);
   const wetCtx = useRef<CanvasRenderingContext2D | null>(null);
+  const caches = useRef(new Map<number, PageCache>());
+  const zoomState = useRef({ zoom: 0, changedAt: 0, timer: 0 });
+  const idle = useRef<number | null>(null);
   state.current = { pages, hidden };
 
   const render = useCallback(() => {
@@ -79,18 +101,77 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, hl.width, hl.height);
     }
+    // Zoom ändert sich gerade? Dann direkt zeichnen und den Zwischenspeicher erst nach dem Zoomen aufbauen.
+    const zs = zoomState.current;
+    const now = performance.now();
+    if (v.zoom !== zs.zoom) {
+      zs.zoom = v.zoom;
+      zs.changedAt = now;
+      window.clearTimeout(zs.timer);
+      zs.timer = window.setTimeout(() => {
+        if (frame.current === null) frame.current = requestAnimationFrame(renderRef.current);
+      }, ZOOM_SETTLE_MS + 10);
+    }
+    const zoomSettled = now - zs.changedAt >= ZOOM_SETTLE_MS;
+    const { hidden } = state.current;
+    const seen = new Set<number>();
     let animating = false;
     for (const rect of visiblePages(v.layout, viewDocRect(v))) {
       const page = state.current.pages[rect.index];
       if (!page || (page.strokes.length === 0 && page.objects.length === 0)) continue;
+      const animated = pageHasAnimation(page);
+      if (animated) animating = true;
+      const pw = Math.ceil(rect.w * v.zoom * dpr);
+      const ph = Math.ceil(rect.h * v.zoom * dpr);
+      const cacheable = !animated && zoomSettled && pw * ph <= MAX_PAGE_CACHE_PIXELS;
+      if (cacheable) {
+        seen.add(rect.index);
+        let c = caches.current.get(rect.index);
+        if (!c || c.page !== page || c.hidden !== hidden || c.zoom !== v.zoom || c.dpr !== dpr) {
+          c = buildPageCache(page, hidden, v.zoom, dpr, rect.w, rect.h, c);
+          caches.current.set(rect.index, c);
+        }
+        // Gerätepixel-genau verschieben (keine Unschärfe durch Zwischenpixel)
+        const x = Math.round(dpr * (v.offsetX + rect.x * v.zoom - v.scrollLeft));
+        const y = Math.round(dpr * (v.offsetY + rect.y * v.zoom - v.scrollTop));
+        ictx.drawImage(c.ink, x, y);
+        if (c.hl) hctx.drawImage(c.hl, x, y);
+        continue;
+      }
       hctx.save();
       ictx.save();
       pageTransform(hctx, v, rect.index, dpr);
       pageTransform(ictx, v, rect.index, dpr);
-      drawPageContent(ictx, page, { hl: hctx, hidden: state.current.hidden });
+      drawPageContent(ictx, page, { hl: hctx, hidden });
       hctx.restore();
       ictx.restore();
-      if (pageHasAnimation(page)) animating = true;
+    }
+    // Nachbarseiten (bis eine Bildschirmhöhe entfernt) im Leerlauf vorbereiten, damit beim Weiterscrollen
+    // keine Seite erst im Moment des Erscheinens gerendert werden muss; alles Weitere freigeben (Speicher).
+    const near = zoomSettled ? visiblePages(v.layout, viewDocRect(v), Math.max(v.width, v.height) / v.zoom) : [];
+    const keep = new Set([...seen, ...near.map((r) => r.index)]);
+    for (const k of [...caches.current.keys()]) if (!keep.has(k)) caches.current.delete(k);
+    const missing = near.filter((r) => {
+      const page = state.current.pages[r.index];
+      if (!page || (page.strokes.length === 0 && page.objects.length === 0) || pageHasAnimation(page)) return false;
+      if (Math.ceil(r.w * v.zoom * dpr) * Math.ceil(r.h * v.zoom * dpr) > MAX_PAGE_CACHE_PIXELS) return false;
+      const c = caches.current.get(r.index);
+      return !c || c.page !== page || c.hidden !== hidden || c.zoom !== v.zoom || c.dpr !== dpr;
+    });
+    if (missing.length && idle.current === null) {
+      const prepare = () => {
+        idle.current = null;
+        const vv = vpRef.current;
+        if (!vv) return;
+        const r = missing[0];
+        const page = state.current.pages[r.index];
+        if (page && vv.zoom === v.zoom) {
+          caches.current.set(r.index, buildPageCache(page, state.current.hidden, vv.zoom, window.devicePixelRatio || 1, r.w, r.h, caches.current.get(r.index)));
+          if (missing.length > 1) idle.current = requestIdle(prepare);
+          missing.shift();
+        }
+      };
+      idle.current = requestIdle(prepare);
     }
     // Sichtbare animierte GIFs: weiterzeichnen (~30 fps), sonst ruht die Ebene
     if (animating && anim.current === null) {
@@ -113,11 +194,18 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
   }, [pages, hidden, schedule]);
 
   useEffect(() => {
-    const off = onImageLoaded(schedule);
+    // Ein Bild ist fertig geladen → zwischengespeicherte Seiten neu rendern
+    const off = onImageLoaded(() => {
+      caches.current.clear();
+      schedule();
+    });
     return () => {
       off();
       if (frame.current !== null) cancelAnimationFrame(frame.current);
       if (anim.current !== null) window.clearTimeout(anim.current);
+      window.clearTimeout(zoomState.current.timer);
+      if (idle.current !== null) cancelIdle(idle.current);
+      caches.current.clear();
     };
   }, [schedule]);
 
@@ -170,3 +258,35 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
     </>
   );
 });
+
+/** Seite einmal in eigene Canvas-Flächen rendern (Textmarker getrennt, wegen Multiplizieren + Deckkraft der Ebene). */
+function buildPageCache(page: Page, hidden: Set<string>, zoom: number, dpr: number, w: number, h: number, reuse?: PageCache): PageCache {
+  const pw = Math.ceil(w * zoom * dpr);
+  const ph = Math.ceil(h * zoom * dpr);
+  const prep = (c: HTMLCanvasElement | null | undefined) => {
+    const canvas = c ?? document.createElement('canvas');
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pw, ph);
+    ctx.setTransform(zoom * dpr, 0, 0, zoom * dpr, 0, 0);
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.clip();
+    return { canvas, ctx };
+  };
+  const hasHl = page.strokes.some((s) => s.tool === 'highlighter');
+  const ink = prep(reuse?.ink);
+  const hl = hasHl ? prep(reuse?.hl) : null;
+  // ohne Textmarker-Striche wird keine eigene Textmarker-Fläche gebraucht
+  drawPageContent(ink.ctx, page, { hl: hl?.ctx ?? ink.ctx, hidden });
+  return { page, hidden, zoom, dpr, ink: ink.canvas, hl: hl?.canvas ?? null };
+}
+
+/** Leerlauf-Rückruf (Fallback: kurzer Timer) */
+const requestIdle = (fn: () => void): number =>
+  typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(fn, { timeout: 300 }) : window.setTimeout(fn, 60);
+const cancelIdle = (id: number) => (typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback(id) : window.clearTimeout(id));

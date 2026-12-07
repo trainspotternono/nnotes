@@ -44,6 +44,19 @@ function createBrowserFallback(): PapierwerkApi {
       mq.addEventListener('change', l);
       return () => mq.removeEventListener('change', l);
     },
+    // Browser-Modus: Fullscreen-API des Browsers
+    setFullScreen: async (on) => {
+      const want = on ?? !document.fullscreenElement;
+      if (want && !document.fullscreenElement) await document.documentElement.requestFullscreen().catch(() => undefined);
+      if (!want && document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+      return !!document.fullscreenElement;
+    },
+    isFullScreen: async () => !!document.fullscreenElement,
+    onFullScreenChanged: (cb) => {
+      const l = () => cb(!!document.fullscreenElement);
+      document.addEventListener('fullscreenchange', l);
+      return () => document.removeEventListener('fullscreenchange', l);
+    },
     assetPut: async (data, ext) => {
       const hash = await crypto.subtle.digest('SHA-1', data as BufferSource);
       const id = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');

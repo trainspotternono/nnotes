@@ -76,14 +76,14 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
-      ...(smokeScenario ? { backgroundThrottling: false } : {}),
+      ...(smokeScenario ? { backgroundThrottling: false, additionalArguments: ['--rp-automated-test'] } : {}),
     },
   });
   mainWindow = win;
 
   // Keine fremden Seiten im App-Fenster; externe Links im Standardbrowser.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    if (/^https?:\/\//.test(url) || /^mailto:[^\s]+$/i.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   // Nur die App selbst darf geladen werden – auch keine per Drag & Drop abgelegten Dateien (file://…pdf)
@@ -97,6 +97,10 @@ function createWindow() {
     if (bounds.maximized) win.maximize();
     win.show();
   });
+
+  // Vollbild: Renderer informieren (Titelleiste ohne Platz für Fensterknöpfe, Knopf-Symbol)
+  win.on('enter-full-screen', () => win.webContents.send('window:fullscreen-changed', true));
+  win.on('leave-full-screen', () => win.webContents.send('window:fullscreen-changed', false));
 
   win.on('close', () => {
     if (smokeScenario) return;
@@ -117,6 +121,13 @@ function createWindow() {
 }
 
 function registerIpc() {
+  ipcMain.handle('window:set-fullscreen', (e, on: unknown) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w) return false;
+    w.setFullScreen(typeof on === 'boolean' ? on : !w.isFullScreen());
+    return w.isFullScreen();
+  });
+  ipcMain.handle('window:is-fullscreen', (e) => BrowserWindow.fromWebContents(e.sender)?.isFullScreen() ?? false);
   ipcMain.handle('library:load', () => storage.loadLibrary());
   ipcMain.handle('library:save', (_e, data) => storage.saveLibrary(data));
   ipcMain.handle('notebook:load', (_e, id) => storage.loadNotebook(id));

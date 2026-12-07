@@ -41,6 +41,8 @@ import { ClearPageDialog, type ClearScope } from './ClearPageDialog';
 import { UiLayer, type UiLayerHandle } from './UiLayer';
 import { loadView, storeView, type SavedView } from './viewMemory';
 import { PenPresets } from './PenPresets';
+import { WhiteboardPen } from './WhiteboardPen';
+import { FullScreenButton, toggleFullScreen, useFullScreen } from '../lib/fullscreen';
 import { canGroup, groupItems, isGrouped, isSingleGroup, ungroupItems } from './groups';
 import { hitObject, objectBox } from '../ink/hit';
 import { inkOn } from '../lib/palette';
@@ -107,6 +109,7 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
   const zoomMenu = useMenu();
   const pageMenu = useMenu();
   const [pageMenuIndex, setPageMenuIndex] = useState(0);
+  const [fullScreen] = useFullScreen();
   const fileInput = useRef<HTMLInputElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -979,6 +982,7 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
         <button className="btn btn-ghost btn-sm nav-action" onClick={() => setExporting(true)} disabled={!pages} title={t('Exportieren: PDF, PNG oder .pnotes (Strg+E)')} data-testid="export-open">
           <Download size={16} strokeWidth={1.8} /> {t('Exportieren')}
         </button>
+        <FullScreenButton />
         <button
           className={`icon-btn nav-comments${ui.commentsOpen ? ' active' : ''}`}
           onClick={() => store.set((s) => ({ commentsOpen: !s.commentsOpen }))}
@@ -1013,6 +1017,8 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
         </button>
         <div className="toolbar-sep" />
         <PenPresets tools={tools} setTools={setTools} />
+        <div className="toolbar-sep" />
+        <WhiteboardPen tools={tools} setTools={setTools} />
 
         <div className="toolbar-spacer" />
 
@@ -1155,6 +1161,7 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
             'separator',
             { id: 'goto-page', label: t('Gehe zu Seite …'), icon: <Hash size={16} />, onSelect: () => setGoto(true) },
             { id: 'fit-page', label: t('Ganze Seite anzeigen'), icon: <ChevronsDownUp size={16} />, onSelect: () => stage.current?.fit('page') },
+            { id: 'fullscreen', label: fullScreen ? t('Vollbild beenden') : t('Vollbild'), icon: <Maximize size={16} />, shortcut: 'F11', checked: fullScreen, onSelect: () => void toggleFullScreen() },
             'separator',
             { id: 'insert-pdf', label: t('PDF-Seiten einfügen …'), icon: <FileUp size={16} />, onSelect: () => pdfInput.current?.click() },
             { id: 'export', label: t('Exportieren (PDF, PNG, .pnotes) …'), icon: <Download size={16} />, shortcut: t('Strg+E'), onSelect: () => setExporting(true) },

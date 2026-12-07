@@ -3169,3 +3169,90 @@ input {
   opacity: 1;
   color: var(--accent);
 }
+
+/* ---------- Vollbild: keine Fensterknöpfe oben rechts → kein reservierter Platz */
+:root[data-fullscreen='1'] {
+  --titlebar-controls-w: 0px;
+}
+
+/* ============================================================ Whiteboard-Stift (dünne / dicke Spitze) */
+.wb-pen {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.wb-pen.off .wb-tip {
+  opacity: 0.55;
+}
+.wb-icon {
+  color: var(--label-3);
+  margin: 0 4px 0 2px;
+}
+.wb-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-s);
+  font: var(--text-caption-strong);
+  color: var(--label-2);
+}
+.wb-tip:hover,
+.wb-tip.open {
+  background: var(--fill-hover);
+}
+.wb-dot {
+  display: inline-block;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(var(--pnotes-slate-900-rgb), 0.25);
+}
+.wb-dot.thin {
+  width: 10px;
+  height: 10px;
+}
+.wb-dot.thick {
+  width: 18px;
+  height: 18px;
+}
+.wb-dot.auto {
+  width: 14px;
+  height: 14px;
+  background: conic-gradient(var(--pnotes-slate-900) 0 25%, var(--pnotes-crimson) 0 50%, #1d4ed8 0 75%, #15803d 0);
+}
+.wb-dot.thick.auto {
+  width: 18px;
+  height: 18px;
+}
+.wb-dot.light {
+  box-shadow: 0 0 0 1px rgba(var(--pnotes-slate-900-rgb), 0.45);
+}
+.wb-auto {
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.wb-auto.active {
+  color: var(--accent);
+}
+
+/* ---------- Eigene Farbe: Knopf in Werkzeugleisten */
+.custom-swatch {
+  position: relative;
+  cursor: pointer;
+}
+.custom-swatch span.rainbow {
+  background: conic-gradient(#e53935, #fdd835, #43a047, #1e88e5, #8e24aa, #e53935);
+}
+.custom-swatch input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}

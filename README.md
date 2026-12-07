@@ -173,6 +173,14 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 - **Dokumentformat:** pNotes speichert `.pnotes` (`application/vnd.pnotes.document+zip`). App-spezifische Kennungen stehen in `shared/brand.ts`.
 - **Installer:** `npm run dist` → `release\pNotes-0.1.0-Setup.exe` (Deutsch/Englisch, Installationsort wählbar, Startmenü + Desktop, `.pnotes`-Zuordnung, Deinstallation über „Apps“, Notizen bleiben erhalten) und `release\pNotes-0.1.0-portable.exe`. Grafiken: `npm run assets` (erzeugt `build\icon.ico`, `build\installerSidebar.bmp`); Deinstallations-Ergänzung in `build\installer.nsh`.
 
+## Neu in 0.4.0: Bedienungsanleitung, Vollbild, Whiteboard-Stift, eigene Farben, flüssigeres Scrollen
+
+- **Bedienungsanleitung in der Bibliothek:** Beim ersten Start legt pNotes das Notizbuch „Bedienungsanleitung pNotes“ an (bei englischer Oberfläche „pNotes User Guide“, sonst Deutsch) – als Favorit ganz oben, mit allen Funktionen und Tastenkürzeln. Es bleibt, bis man es selbst löscht (Rechtsklick → „In den Papierkorb“), und wird danach nicht erneut angelegt.
+- **Vollbild:** Taste **F11**, Knopf oben rechts (Bibliothek und Editor) oder ⋯-Menü → „Vollbild“.
+- **Whiteboard-Stift:** Rechts neben den Schnellstiften „Dünn“ und „Dick“ – Farbe der dünnen und der dicken Spitze passiver Stifte an IR-Touch-Displays (gilt bei eingeschalteter Spitzen-Erkennung).
+- **Eigene Farben überall:** Jede Farbauswahl hat zusätzlich „Eigene Farbe“ (Windows-Farbwähler) – auch Haftnotizen, Vorlagen, Auswahl umfärben, Whiteboard-Spitzen, Zwei-Seiten-Modus, Texthintergrund, Laserpointer und Umschlagfarbe.
+- **Flüssigeres Scrollen auf schwächeren Geräten** (z. B. Surface): Jede sichtbare Seite wird einmal als Bild zwischengespeichert und beim Scrollen nur verschoben; der Speicher für gerenderte PDF-Seiten wächst mit der Pixeldichte. Messung: `RP_CPU_THROTTLE=4 electron . --smoke=scrollperf --force-device-scale-factor=2`.
+
 ## Neu in 0.3.0: Tabs, Schnellstifte, Lesezeichen, Haftnotizen, Gruppen
 
 - **Geöffnete Dokumente als Tabs** oben in der Titelleiste (Editor und Bibliothek). Klick wechselt, × oder Mittelklick schließt. Pro Dokument merkt sich pNotes Seite, Position und Zoom – auch nach einem Neustart.

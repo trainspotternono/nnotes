@@ -100,7 +100,12 @@ export function scaleBucket(cssWidth: number, pageW: number, pageH: number, dpr 
   return Math.min(bucket, cap);
 }
 
-const MAX_CACHE_PIXELS = 48_000_000; // ≈ 190 MB RGBA
+/**
+ * Bildspeicher für gerenderte PDF-Seiten: 48 Mio. Pixel (≈ 190 MB) bei normaler Pixeldichte. Bei hoher Pixeldichte
+ * (z. B. Surface, devicePixelRatio 2) braucht jede Seite viermal so viele Pixel – dann doppelter Speicher, damit beim
+ * Zurückscrollen durch Folien nicht ständig neu gerendert werden muss.
+ */
+const MAX_CACHE_PIXELS = Math.round(48_000_000 * Math.min(2, Math.max(1, (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1) ** 2 / 2)));
 const cache = new Map<string, HTMLCanvasElement>();
 let cachePixels = 0;
 

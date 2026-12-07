@@ -13,6 +13,7 @@ import { HIGHLIGHTER_COLORS, INK_COLORS, isLight } from '../lib/colors';
 import { INK_EXTRA, PALETTE } from '../lib/palette';
 import { activeColor, activeWidth, selectTool, STICKY_COLORS, WIDTH_RANGE, type DrawTool, type Tool, type ToolState } from '../ink/tools';
 import { STICKERS } from './media';
+import { CustomColorRow, CustomColorSwatch } from '../components/CustomColor';
 import { t, tk } from '../i18n';
 
 type Pop = { kind: 'color' | 'width' | 'options' | 'dash' | 'sticker' | 'textColor' | 'textBg'; anchor: DOMRect } | null;
@@ -224,6 +225,13 @@ export function ToolPalette({
                 <span className="light" />
               </button>
             ))}
+            <CustomColorSwatch
+              value={tools.sticky.color}
+              active={!STICKY_COLORS.some((c) => c.toLowerCase() === tools.sticky.color.toLowerCase())}
+              onPick={(c) => actions.onStickyStyle({ color: c })}
+              title={t('Eigene Notizfarbe')}
+              testId="sticky-custom-color"
+            />
           </div>
           <select
             className="select"
@@ -350,6 +358,13 @@ export function ToolPalette({
                 <span />
               </button>
             ))}
+            <CustomColorSwatch
+              value={tools.laser.color}
+              active={![PALETTE.crimson, PALETTE.crimsonDark, INK_EXTRA.blue, INK_EXTRA.green].some((c) => c.toLowerCase() === tools.laser.color.toLowerCase())}
+              onPick={(c) => setTools((s) => ({ ...s, laser: { ...s.laser, color: c } }))}
+              title={t('Eigene Laserfarbe')}
+              testId="laser-custom-color"
+            />
           </div>
           <span className="tool-hint">{t('verblasst nach 2 s · wird nicht gespeichert')}</span>
         </>
@@ -554,6 +569,7 @@ export function ToolPalette({
               <button key={c} className={`swatch${tools.text.background === c ? ' selected' : ''}`} style={{ background: c }} onClick={() => (actions.onTextStyle({ background: c }), close())} />
             ))}
           </div>
+          <CustomColorRow value={tools.text.background} onPick={(c) => (actions.onTextStyle({ background: c }), close())} testId="text-bg-custom" />
         </Popover>
       )}
     </>

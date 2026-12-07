@@ -25,6 +25,7 @@ import { Sidebar, type Section } from './Sidebar';
 import { PdfImportDialog, type PdfImportResult } from '../pdf/PdfImportDialog';
 import { pdfPage } from '../editor/pages';
 import { SyncIndicator } from '../sync/SyncUi';
+import { FullScreenButton } from '../lib/fullscreen';
 import { DocTabs, type DocTabsProps } from '../components/DocTabs';
 
 import { formatDate, t, tk } from '../i18n';
@@ -394,6 +395,7 @@ export function LibraryView({
           {tabs && <DocTabs {...tabs} />}
 
           <div className="topbar-actions no-drag">
+            <FullScreenButton />
             <SyncIndicator />
             {!isTrash && (
               <div className="search">

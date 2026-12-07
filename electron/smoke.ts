@@ -1829,7 +1829,292 @@ const gruppenScenario: Scenario = async (c) => {
   await waitFor(c, '[data-testid=library]');
 };
 
-const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario };
+/** Vollbild: Knopf in Bibliothek und Editor, F11, Menüpunkt; Titelleiste ohne Platz für Fensterknöpfe. */
+const vollbildScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  const isFs = () => c.win.isFullScreen();
+  const waitFs = async (want: boolean, what: string) => {
+    for (let i = 0; i < 40 && isFs() !== want; i++) await sleep(100);
+    assert(isFs() === want, what);
+    await waitUntil(c, `document.documentElement.dataset.fullscreen === '${want ? '1' : '0'}'`, `${what} (Oberfläche)`);
+  };
+  await click(c, '[data-testid=fullscreen-toggle]');
+  await waitFs(true, 'Bibliothek: Knopf schaltet Vollbild ein');
+  const pad = await js<string>(c, `getComputedStyle(document.querySelector('.topbar')).paddingRight`);
+  assert(parseFloat(pad) < 40, `kein Platz mehr für Fensterknöpfe reserviert (${pad})`);
+  await screenshot(c, 'vollbild-bibliothek');
+  await key(c, 'F11');
+  await waitFs(false, 'F11 beendet Vollbild');
+  // im Editor
+  await createNotebook(c, 'Vollbild', 'blank', false);
+  await waitFor(c, '[data-testid=editor]');
+  await key(c, 'F11');
+  await waitFs(true, 'Editor: F11 schaltet Vollbild ein');
+  await screenshot(c, 'vollbild-editor');
+  await click(c, '[data-testid=more-menu]');
+  await click(c, '[data-testid=ctx-fullscreen]');
+  await waitFs(false, 'Menüpunkt „Vollbild beenden“');
+  c.steps.push('Vollbild: Knopf, F11 und Menüpunkt in Bibliothek und Editor');
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+};
+
+/**
+ * Scroll-Leistung (Messung, kein Funktionstest): Dokument mit 8 Seiten voller Handschrift, Haftnotizen und Text,
+ * dann 180 Bildschirmframes lang scrollen. Gemessen wird der Abstand der Bildschirmframes (60 Hz = 16,7 ms).
+ * Für Surface-ähnliche Bedingungen mit --force-device-scale-factor=2 starten.
+ */
+const scrollPerfScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  await createNotebook(c, 'Scrolltest', 'ruled');
+  const lib = readJsonFile<{ notebooks: { id: string; title: string }[] }>(path.join(c.dataDir, 'library.json'))!;
+  const id = lib.notebooks.find((n) => n.title === 'Scrolltest')!.id;
+  // 8 Seiten × 260 Striche (je ~60 Punkte, wie Handschrift) + Haftnotiz + Text
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pages = Array.from({ length: 8 }, (_, pi) => {
+    const strokes = Array.from({ length: 260 }, (_, si) => {
+      const x0 = 40 + (si % 13) * 40;
+      const y0 = 60 + Math.floor(si / 13) * 38;
+      const pts: number[] = [];
+      for (let k = 0; k < 60; k++) pts.push(x0 + k * 0.55 + Math.sin(k / 3 + si) * 6, y0 + Math.cos(k / 2.5 + si) * 7 + rnd() * 2, 0.4 + rnd() * 0.4);
+      return { id: `s${pi}-${si}`, tool: 'pen', penStyle: 'fountain', color: si % 5 === 0 ? '#CC0000' : '#0C0C0C', width: 1.6, points: pts };
+    });
+    const objects = [
+      { id: `n${pi}`, type: 'text', sticky: true, cx: 420, cy: 700, w: 170, h: 170, rotation: 3, text: 'Notiz\nmit Text', font: 'hand', size: 17, color: '#0C0C0C', background: '#D9D9D9', align: 'left' },
+      { id: `t${pi}`, type: 'text', cx: 200, cy: 760, w: 260, h: 60, rotation: 0, text: 'Ein längerer Text, der umbrochen werden muss, damit Layout etwas kostet.', font: 'sans', size: 14, color: '#0C0C0C', background: null, align: 'left' },
+    ];
+    // RP_SCROLL_EMPTY=1: gleiches Dokument ohne Inhalt (Vergleich: Kosten ohne Tinte)
+    return process.env.RP_SCROLL_EMPTY ? { id: `p${pi}`, template: 'ruled', strokes: [], objects: [], comments: [] } : { id: `p${pi}`, template: 'ruled', strokes, objects, comments: [] };
+  });
+  fs.writeFileSync(path.join(c.dataDir, 'notebooks', `${id}.json`), JSON.stringify({ version: 1, id, pages }));
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  await js(c, `[...document.querySelectorAll('[data-testid=item-notebook]')].find((e) => e.textContent.includes('Scrolltest')).querySelector('[data-testid=item-open]').click()`);
+  await waitFor(c, '[data-page="7"]');
+  await sleep(1500);
+  // Schwächere Geräte nachstellen (z. B. Surface): RP_CPU_THROTTLE=4 → CPU ein Viertel so schnell
+  const throttle = Number(process.env.RP_CPU_THROTTLE || 0);
+  if (throttle > 1) {
+    if (!c.wc.debugger.isAttached()) c.wc.debugger.attach('1.3');
+    await c.wc.debugger.sendCommand('Emulation.setCPUThrottlingRate', { rate: throttle });
+  }
+  const r = await js<{ avg: number; p95: number; slow: number; dpr: number; frames: number }>(
+    c,
+    `(async () => {
+      const el = document.querySelector('[data-testid=stage]');
+      el.scrollTop = 0;
+      await new Promise((r) => setTimeout(r, 400));
+      const times = [];
+      let last = performance.now();
+      for (let i = 0; i < 180; i++) {
+        el.scrollTop += 28;
+        await new Promise((r) => requestAnimationFrame(r));
+        const now = performance.now();
+        times.push(now - last);
+        last = now;
+      }
+      times.shift();
+      const sorted = [...times].sort((a, b) => a - b);
+      return { avg: times.reduce((a, b) => a + b, 0) / times.length, p95: sorted[Math.floor(sorted.length * 0.95)], slow: times.filter((t) => t > 20).length / times.length, dpr: devicePixelRatio, frames: times.length };
+    })()`,
+  );
+  if (throttle > 1) await c.wc.debugger.sendCommand('Emulation.setCPUThrottlingRate', { rate: 1 });
+  const line = `Scrollen (DPR ${r.dpr}${throttle > 1 ? `, CPU ÷${throttle}` : ''}): Ø ${r.avg.toFixed(1)} ms/Frame, 95 % ≤ ${r.p95.toFixed(1)} ms, ${Math.round(r.slow * 100)} % Frames > 20 ms`;
+  c.steps.push(line);
+  fs.writeFileSync(path.join(c.outDir, `scrollperf-dpr${r.dpr}.json`), JSON.stringify(r, null, 2));
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+};
+
+/** Whiteboard-Stift: Farben für dünne und dicke Spitze in der Leiste einstellen, dann mit echten Touch-Kontakten zeichnen. */
+const whiteboardScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  await js(c, `localStorage.removeItem('pw.tools.v3')`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  await createNotebook(c, 'Whiteboard', 'blank', false);
+  await waitFor(c, '[data-page="0"]');
+  await sleep(300);
+  const nbId = (readJsonFile<{ notebooks: { id: string; title: string }[] }>(path.join(c.dataDir, 'library.json'))!.notebooks.find((n) => n.title === 'Whiteboard'))!.id;
+  const strokes = () => readJsonFile<{ pages: { strokes: { color: string; width: number }[] }[] }>(path.join(c.dataDir, 'notebooks', `${nbId}.json`))!.pages[0].strokes;
+  const touchCfg = () => js<{ tipDetect: boolean; thinColor: string | null; thickColor: string | null }>(c, `JSON.parse(localStorage.getItem('pw.tools.v3')).touch`);
+
+  assert((await count(c, '[data-testid=wb-pen]')) === 1, 'Whiteboard-Spalte neben den Schnellstiften');
+  // dünne Spitze: Spitzen-Erkennung einschalten + Rot 2
+  await click(c, '[data-testid=wb-thin]');
+  await waitFor(c, '[data-testid=wb-popover]');
+  await click(c, '[data-testid=wb-tip-detect] input, [data-testid=wb-tip-detect]');
+  await waitUntil(c, `JSON.parse(localStorage.getItem('pw.tools.v3')).touch.tipDetect === true`, 'Spitzen-Erkennung eingeschaltet');
+  await screenshot(c, 'whiteboard-popover');
+  await click(c, '[data-testid=wb-color-D92632]');
+  // dicke Spitze: Gray 4
+  await click(c, '[data-testid=wb-thick]');
+  await waitFor(c, '[data-testid=wb-popover]');
+  await click(c, '[data-testid=wb-color-6E7781]');
+  const cfg = await touchCfg();
+  assert(cfg.thinColor === '#D92632' && cfg.thickColor === '#6E7781', `Farben gespeichert (${JSON.stringify(cfg)})`);
+  // Finger/IR-Stift zeichnet
+  if (!(await js<boolean>(c, `document.querySelector('[data-testid=editor]').dataset.fingerDraws === '1'`))) await click(c, '[data-testid=finger-draws]');
+  await screenshot(c, 'whiteboard-leiste');
+
+  const r = await js<{ x: number; y: number }>(c, `(() => { const r = document.querySelector('[data-page="0"]').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y) }; })()`);
+  const line = async (y: number, radius: number) => {
+    await touch(c, 'touchStart', r.x + 120, r.y + y, radius);
+    for (let i = 1; i <= 20; i++) await touch(c, 'touchMove', r.x + 120 + i * 12, r.y + y + (i % 2) * 3, radius);
+    await touch(c, 'touchEnd', r.x + 360, r.y + y, radius);
+    await sleep(200);
+  };
+  await line(200, 2); // dünne Spitze (Kontakt ~4 px)
+  await line(300, 14); // dicke Spitze (Kontakt ~28 px)
+  await sleep(900);
+  const s = strokes();
+  assert(s.length === 2, `zwei Striche (${s.length})`);
+  assert(s[0].color.toUpperCase() === '#D92632' && s[1].color.toUpperCase() === '#6E7781' && s[1].width > s[0].width, `dünn = Rot, dick = Grau und breiter (${JSON.stringify(s.map((x) => [x.color, x.width]))})`);
+  await screenshot(c, 'whiteboard-striche');
+  c.steps.push('Whiteboard-Stift: dünne Spitze Rot, dicke Spitze Grau (dicker)');
+  await click(c, '[data-testid=finger-draws]');
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+};
+
+/** Eigene Farben überall (Haftnotiz, Vorlage, Whiteboard-Spitze, Auswahl). */
+const farbenScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  await js(c, `['pw.tools.v3', 'pw.stickyTemplateColors'].forEach((k) => localStorage.removeItem(k))`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+
+  /** Windows-Farbwähler „schließen“: Wert setzen und change auslösen */
+  const pick = (sel: string, hex: string) =>
+    js(c, `(() => { const el = document.querySelector(${JSON.stringify(sel)}); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, ${JSON.stringify(hex)}); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const tools = () => js<{ sticky: { color: string }; touch: { thinColor: string | null; thickColor: string | null } }>(c, `JSON.parse(localStorage.getItem('pw.tools.v3'))`);
+
+  await createNotebook(c, 'Farben', 'blank', false);
+  await waitFor(c, '[data-page="0"]');
+  await sleep(300);
+  const nbId = (readJsonFile<{ notebooks: { id: string; title: string }[] }>(path.join(c.dataDir, 'library.json'))!.notebooks.find((n) => n.title === 'Farben'))!.id;
+  const note = () => readJsonFile<{ pages: { objects: { sticky?: boolean; background: string }[] }[] }>(path.join(c.dataDir, 'notebooks', `${nbId}.json`))!.pages[0].objects.find((o) => o.sticky);
+
+  // Haftnotiz: eigene Farbe (Blau, nicht in der Palette) → neue Notiz in dieser Farbe
+  await click(c, '[data-testid=tool-sticky]');
+  await pick('[data-testid=sticky-custom-color]', '#1a4fd6');
+  await waitUntil(c, `JSON.parse(localStorage.getItem('pw.tools.v3')).sticky.color === '#1A4FD6'`, 'eigene Notizfarbe gesetzt');
+  const r = await js<{ x: number; y: number }>(c, `(() => { const r = document.querySelector('[data-page="0"]').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y) }; })()`);
+  c.wc.sendInputEvent({ type: 'mouseDown', x: r.x + 500, y: r.y + 150, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: r.x + 500, y: r.y + 150, button: 'left', clickCount: 1 });
+  await waitFor(c, '[data-testid=text-editor]');
+  await key(c, 'Escape');
+  await sleep(900);
+  assert(note()?.background.toUpperCase() === '#1A4FD6', `Notiz in eigener Farbe (${note()?.background})`);
+
+  // Vorlage: eigene Farbe
+  await js(c, `document.querySelector('[data-sticky-template=todo]').parentElement.querySelector('[data-testid=sticky-template-color]').click()`);
+  await waitFor(c, '[data-testid=sticky-template-color-popover]');
+  await pick('[data-testid=sticky-template-custom-color]', '#2e7d32');
+  await waitUntil(c, `JSON.parse(localStorage.getItem('pw.stickyTemplateColors') || '{}').todo === '#2E7D32'`, 'eigene Vorlagenfarbe gespeichert');
+
+  // Auswahl umfärben mit eigener Farbe
+  await key(c, 'v');
+  c.wc.sendInputEvent({ type: 'mouseDown', x: r.x + 500, y: r.y + 150, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: r.x + 500, y: r.y + 150, button: 'left', clickCount: 1 });
+  await waitFor(c, '[data-testid=sel-color]');
+  await click(c, '[data-testid=sel-color]');
+  await pick('[data-testid=sel-custom-color]', '#8e24aa');
+  await sleep(900);
+  assert(note()?.background.toUpperCase() === '#8E24AA', `Auswahl mit eigener Farbe umgefärbt (${note()?.background})`);
+  await key(c, 'Escape');
+
+  // Whiteboard-Spitzen: eigene Farben
+  await click(c, '[data-testid=wb-thin]');
+  await waitFor(c, '[data-testid=wb-popover]');
+  await pick('[data-testid=wb-custom-color]', '#00897b');
+  await click(c, '[data-testid=wb-thick]');
+  await waitFor(c, '[data-testid=wb-popover]');
+  await pick('[data-testid=wb-custom-color]', '#f57c00');
+  const tc = (await tools()).touch;
+  assert(tc.thinColor === '#00897B' && tc.thickColor === '#F57C00', `eigene Spitzenfarben (${JSON.stringify(tc)})`);
+  await screenshot(c, 'eigene-farben');
+  c.steps.push('Eigene Farben: Haftnotiz, Vorlage, Auswahl, dünne und dicke Whiteboard-Spitze');
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+};
+
+/** Bedienungsanleitung: beim ersten Start als Favorit in der Bibliothek, bleibt bis zum Löschen, kommt danach nicht wieder. */
+const anleitungScenario: Scenario = async (c) => {
+  const titleSel = `[...document.querySelectorAll('[data-testid=item-notebook]')].filter((e) => e.textContent.includes('Bedienungsanleitung pNotes'))`;
+  await js(c, `localStorage.setItem('pw.manualTest', 'on'); localStorage.removeItem('pw.manualSeeded')`);
+  try {
+    await reload(c);
+    await waitFor(c, '[data-testid=library]');
+    await waitUntil(c, `${titleSel}.length === 1`, 'Anleitung beim ersten Start in der Bibliothek', 10000);
+    type Lib = { notebooks: { id: string; title: string; favorite: boolean; pageCount: number }[] };
+    const findManual = () => readJsonFile<Lib>(path.join(c.dataDir, 'library.json'))?.notebooks.find((n) => n.title === 'Bedienungsanleitung pNotes');
+    for (let i = 0; i < 50 && !findManual(); i++) await sleep(100); // Bibliothek wird verzögert gespeichert
+    const m = findManual()!;
+    assert(m, 'Anleitung in library.json gespeichert');
+    assert(m.favorite && m.pageCount >= 4, `als Favorit mit ${m.pageCount} Seiten angelegt`);
+    assert(await js<boolean>(c, `document.querySelector('[data-testid=item-notebook]').textContent.includes('Bedienungsanleitung')`), 'steht ganz oben (Neueste zuerst)');
+    await screenshot(c, 'anleitung-bibliothek');
+    // öffnen: Titel + Haftnotiz zum Löschen
+    await js(c, `${titleSel}[0].querySelector('[data-testid=item-open]').click()`);
+    await waitFor(c, '[data-page="0"]');
+    await sleep(800);
+    const pages = readJsonFile<{ pages: { objects: { text?: string; sticky?: boolean }[] }[] }>(path.join(c.dataDir, 'notebooks', `${m.id}.json`))!.pages;
+    assert(pages[0].objects.some((o) => o.sticky && o.text?.includes('In den Papierkorb')), 'Hinweis zum Löschen auf Seite 1');
+    await screenshot(c, 'anleitung-seite1');
+    await click(c, '[data-testid=editor-back]');
+    await waitFor(c, '[data-testid=library]');
+    // Neustart: kein zweites Exemplar
+    await reload(c);
+    await waitFor(c, '[data-testid=library]');
+    await sleep(800);
+    assert((await js<number>(c, `${titleSel}.length`)) === 1, 'nach Neustart weiterhin genau ein Exemplar');
+    // aktiv löschen → bleibt weg, auch nach Neustart
+    await js(c, `${titleSel}[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 }))`);
+    await click(c, '[data-testid=ctx-trash]');
+    await waitUntil(c, `${titleSel}.length === 0`, 'Anleitung in den Papierkorb gelegt');
+    await reload(c);
+    await waitFor(c, '[data-testid=library]');
+    await sleep(800);
+    assert((await js<number>(c, `${titleSel}.length`)) === 0, 'nach dem Löschen nicht neu angelegt');
+    c.steps.push(`Bedienungsanleitung: ${m.pageCount} Seiten, Favorit beim ersten Start, nach dem Löschen nicht wieder`);
+  } finally {
+    await js(c, `localStorage.removeItem('pw.manualTest'); localStorage.setItem('pw.manualSeeded', '1')`);
+  }
+};
+
+/** User Guide: englische Oberfläche → englische Anleitung. */
+const guideScenario: Scenario = async (c) => {
+  const sel = `[...document.querySelectorAll('[data-testid=item-notebook]')].filter((e) => e.textContent.includes('pNotes User Guide'))`;
+  await js(c, `localStorage.setItem('pw.lang', 'en'); localStorage.setItem('pw.manualTest', 'on'); localStorage.removeItem('pw.manualSeeded')`);
+  try {
+    // Eine Anleitung aus früheren Szenarien (auch im Papierkorb) gilt als vorhanden → für diesen Test endgültig entfernen
+    const libFile = path.join(c.dataDir, 'library.json');
+    const lib = readJsonFile<{ notebooks: { id: string }[] }>(libFile);
+    if (lib) fs.writeFileSync(libFile, JSON.stringify({ ...lib, notebooks: lib.notebooks.filter((n) => n.id !== 'pnotes-bedienungsanleitung') }));
+    fs.rmSync(path.join(c.dataDir, 'notebooks', 'pnotes-bedienungsanleitung.json'), { force: true });
+    await reload(c);
+    await waitFor(c, '[data-testid=library]');
+    await waitUntil(c, `${sel}.length === 1`, 'englische Anleitung angelegt', 10000);
+    await js(c, `${sel}[0].querySelector('[data-testid=item-open]').click()`);
+    await waitFor(c, '[data-page="0"]');
+    await sleep(800);
+    await screenshot(c, 'guide-en-page1');
+    await click(c, '[data-testid=editor-back]');
+    await waitFor(c, '[data-testid=library]');
+    await js(c, `${sel}[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 }))`);
+    await click(c, '[data-testid=ctx-trash]');
+    await waitUntil(c, `${sel}.length === 0`, 'User Guide gelöscht');
+    c.steps.push('User Guide (Englisch) bei englischer Oberfläche');
+  } finally {
+    await js(c, `localStorage.setItem('pw.lang', 'de'); localStorage.removeItem('pw.manualTest'); localStorage.setItem('pw.manualSeeded', '1')`);
+  }
+};
+
+const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario, vollbild: vollbildScenario, whiteboard: whiteboardScenario, farben: farbenScenario, anleitung: anleitungScenario, guide: guideScenario };
+/** Nur auf Anforderung (--smoke=scrollperf), nicht im Gesamtlauf */
+const extraScenarios: Record<string, Scenario> = { scrollperf: scrollPerfScenario };
 
 export function registerScenario(name: string, fn: Scenario) {
   scenarios[name] = fn;
@@ -1862,7 +2147,7 @@ export async function runSmoke(win: BrowserWindow, scenario: string, dataDir: st
   const names = scenario === 'all' ? Object.keys(scenarios) : [scenario];
   const results: { name: string; ok: boolean; error?: string }[] = [];
   for (const name of names) {
-    const fn = scenarios[name];
+    const fn = scenarios[name] ?? extraScenarios[name];
     if (!fn) {
       results.push({ name, ok: false, error: 'Unbekanntes Szenario' });
       continue;

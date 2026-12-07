@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, Copy, CopyPlus, Crop, Download, Group, ImageDown, MessageSquare, PaintBucket, Palette, PenLine, RotateCcw, RotateCw, Scissors, Stamp, Trash2, Ungroup } from 'lucide-react';
 import { STICKY_COLORS } from '../ink/tools';
+import { CustomColorSwatch } from '../components/CustomColor';
 import { t, tk } from '../i18n';
 
 /** Alias, wo 	 als Variable (Kommentar-Thread) belegt ist */
@@ -287,6 +288,14 @@ export function SelectionBar({ v, sel, actions }: { v: Viewport; sel: Selection;
               }}
             />
           ))}
+          <CustomColorSwatch
+            onPick={(c) => {
+              actions.onColor(c);
+              setColors(false);
+            }}
+            title={t('Eigene Farbe')}
+            testId="sel-custom-color"
+          />
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@ import { useRef, useState } from 'react';
 import { Palette, Plus, RotateCcw, X } from 'lucide-react';
 import { Popover } from '../components/ui';
 import { STICKY_COLORS } from '../ink/tools';
+import { CustomColorRow } from '../components/CustomColor';
 import { t } from '../i18n';
 import { inkOn } from '../lib/palette';
 import type { StickyTemplate } from './stickyTemplateData';
@@ -131,6 +132,14 @@ export function StickyTemplates({
               />
             ))}
           </div>
+          <CustomColorRow
+            value={colorPop.tpl.color}
+            onPick={(c) => {
+              onColor(colorPop.tpl, c);
+              setColorPop(null);
+            }}
+            testId="sticky-template-custom-color"
+          />
           {colorPop.tpl.builtin && colorChanged(colorPop.tpl) && (
             <button
               className="btn btn-ghost btn-sm"

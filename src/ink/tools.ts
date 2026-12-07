@@ -22,6 +22,10 @@ export interface TouchConfig {
   thickAction: 'thick' | 'highlighter' | 'eraser';
   /** Breitenfaktor für „dicke Spitze → dicker Strich“ */
   thickFactor: number;
+  /** Whiteboard-Stift: Farbe der dünnen Spitze (null = aktuelle Stiftfarbe) */
+  thinColor: string | null;
+  /** Whiteboard-Stift: Farbe der dicken Spitze (null = aktuelle Stiftfarbe) */
+  thickColor: string | null;
   /** ab dieser Kontaktgröße gilt eine Berührung als Handfläche */
   palmThreshold: number;
   palmAction: 'eraser' | 'ignore';
@@ -112,6 +116,8 @@ export const DEFAULT_TOOLS: ToolState = {
     tipThreshold: 12,
     thickAction: 'thick',
     thickFactor: 3,
+    thinColor: null,
+    thickColor: null,
     palmThreshold: 48,
     palmAction: 'eraser',
     largeUi: false,

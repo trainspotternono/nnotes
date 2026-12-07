@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Ban, Check } from 'lucide-react';
+import { CustomColorSwatch } from '../components/CustomColor';
 import type { NotebookMeta, Orientation, PageFormat, PaperColor, PaperTemplate } from '../../shared/types';
 import { Modal, Segmented } from '../components/ui';
 import { COVER_COLORS, DEFAULT_COVER_COLOR } from '../lib/colors';
@@ -142,6 +143,13 @@ export function NewNotebookDialog({
                   {coverColor === c && <Check size={14} strokeWidth={2.5} color={inkOn(c)} />}
                 </button>
               ))}
+              <CustomColorSwatch
+                value={coverColor}
+                active={!!coverColor && !COVER_COLORS.some((c) => c.toLowerCase() === coverColor.toLowerCase())}
+                onPick={setCoverColor}
+                title={t('Eigene Umschlagfarbe')}
+                testId="cover-custom-color"
+              />
             </div>
           </div>
 
