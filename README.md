@@ -173,6 +173,11 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 - **Dokumentformat:** pNotes speichert `.pnotes` (`application/vnd.pnotes.document+zip`). App-spezifische Kennungen stehen in `shared/brand.ts`.
 - **Installer:** `npm run dist` → `release\pNotes-0.1.0-Setup.exe` (Deutsch/Englisch, Installationsort wählbar, Startmenü + Desktop, `.pnotes`-Zuordnung, Deinstallation über „Apps“, Notizen bleiben erhalten) und `release\pNotes-0.1.0-portable.exe`. Grafiken: `npm run assets` (erzeugt `build\icon.ico`, `build\installerSidebar.bmp`); Deinstallations-Ergänzung in `build\installer.nsh`.
 
+## Neu in 0.4.1: Sicherheitsupdate
+
+- **pdf.js 6.5:** behebt eine Lücke, über die eine präparierte PDF beim Öffnen JavaScript ausführen konnte. Außerdem fflate 0.8.4 und Electron 45.6.1.
+- **Härtung:** Browser-Berechtigungen gesperrt (nur Schreiben in die Zwischenablage erlaubt), kein Gerätezugriff, keine eingebetteten Webinhalte, Electron-Fuses gesetzt (u. a. Integritätsprüfung des App-Archivs).
+
 ## Neu in 0.4.0: Bedienungsanleitung, Vollbild, Whiteboard-Stift, eigene Farben, flüssigeres Scrollen
 
 - **Bedienungsanleitung in der Bibliothek:** Beim ersten Start legt pNotes das Notizbuch „Bedienungsanleitung pNotes“ an (bei englischer Oberfläche „pNotes User Guide“, sonst Deutsch) – als Favorit ganz oben, mit allen Funktionen und Tastenkürzeln. Es bleibt, bis man es selbst löscht (Rechtsklick → „In den Papierkorb“), und wird danach nicht erneut angelegt.

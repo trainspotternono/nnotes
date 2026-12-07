@@ -9,10 +9,15 @@ const pdfjsAssets: Plugin = {
   buildStart() {
     const src = path.resolve('node_modules/pdfjs-dist');
     const dst = path.resolve('public/pdfjs');
+    // Bei einer neuen pdf.js-Version alles neu kopieren (Schrift-Maps/WASM-Decoder müssen zur Version passen)
+    const version = JSON.parse(fs.readFileSync(path.join(src, 'package.json'), 'utf8')).version as string;
+    const stamp = path.join(dst, 'VERSION');
+    if (fs.existsSync(dst) && (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8').trim() !== version)) fs.rmSync(dst, { recursive: true, force: true });
     for (const dir of ['cmaps', 'standard_fonts', 'wasm']) {
       const to = path.join(dst, dir);
       if (!fs.existsSync(to)) fs.cpSync(path.join(src, dir), to, { recursive: true });
     }
+    fs.writeFileSync(stamp, version);
   },
 };
 

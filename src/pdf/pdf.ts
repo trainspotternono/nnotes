@@ -8,7 +8,7 @@
  *  - reicht das (starker Zoom, Langpläne), wird zusätzlich nur der sichtbare Ausschnitt in
  *    voller Bildschirmauflösung gerendert (renderPdfRegion)
  */
-import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { api } from '../lib/api';
 import { t } from '../i18n';
@@ -30,16 +30,23 @@ function pdfjsLib() {
 const resource = (dir: string) => new URL(`./pdfjs/${dir}/`, document.baseURI).href;
 
 const docs = new Map<string, Promise<PDFDocumentProxy>>();
+/** Ladevorgang je Dokument (pdf.js 6: Freigeben über den Ladevorgang, nicht mehr über das Dokument) */
+const tasks = new WeakMap<PDFDocumentProxy, PDFDocumentLoadingTask>();
 
 async function open(data: Uint8Array): Promise<PDFDocumentProxy> {
   const pdfjs = await pdfjsLib();
-  return pdfjs.getDocument({
+  const task = pdfjs.getDocument({
     data,
     cMapUrl: resource('cmaps'),
     cMapPacked: true,
     standardFontDataUrl: resource('standard_fonts'),
     wasmUrl: resource('wasm'),
-  }).promise;
+    // Sicherheit: keine XFA-Formulare (zusätzliche Angriffsfläche, für Notizen nicht nötig)
+    enableXfa: false,
+  });
+  const doc = await task.promise;
+  tasks.set(doc, task);
+  return doc;
 }
 
 /** Lädt eine gespeicherte PDF (Asset) – einmal pro Sitzung. */
@@ -74,7 +81,7 @@ export function aliasPdf(fromKey: string, asset: string) {
 export function closePdf(key: string) {
   const p = docs.get(key);
   docs.delete(key);
-  void p?.then((d) => d.destroy()).catch(() => undefined);
+  void p?.then((d) => tasks.get(d)?.destroy()).catch(() => undefined);
 }
 
 /** Seitengrößen in pt (PDF-Einheiten = pt), inkl. Seitendrehung. */

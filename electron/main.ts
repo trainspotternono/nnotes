@@ -7,6 +7,10 @@ import { docArgs, openDocumentPath, registerFileIpc, setAutoSaveDir } from './fi
 import { Storage } from './storage';
 import { runSmoke } from './smoke';
 import { registerSyncIpc } from './sync';
+import { hardenAllWebContents, hardenSession } from './security';
+
+// Sicherheit: keine <webview>, keine neuen Fenster – gilt für alle WebContents ab Start
+hardenAllWebContents();
 
 const args = process.argv.slice(1);
 const devServer = args.find((a) => a.startsWith('--dev-server='))?.split('=')[1];
@@ -173,6 +177,7 @@ if (!smokeScenario && !app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(async () => {
+    hardenSession();
     storage = new Storage(path.join(app.getPath('userData'), 'library'));
     registerIpc();
     registerSyncIpc(storage);

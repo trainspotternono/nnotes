@@ -1,7 +1,7 @@
 {
   "name": "pnotes",
   "productName": "pNotes",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "pNotes – lokale Notiz-App für Windows (Bibliothek, Notizbücher, Stift-Engine)",
   "author": "pNotes",
@@ -94,7 +94,16 @@
         "mimeType": "application/vnd.pnotes.document+zip",
         "role": "Editor"
       }
-    ]
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": true
+    }
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
@@ -102,17 +111,17 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
     "concurrently": "^9.2.5",
-    "electron": "^45.4.1",
+    "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "lucide-react": "^0.577.0",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^5.7.284",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.8",
-    "vitest": "^3.2.7",
+    "vitest": "^5.1.2",
     "wait-on": "^8.0.5"
   }
 }

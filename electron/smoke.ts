@@ -399,7 +399,7 @@ const pdfPixel = (c: Ctx, page: number) =>
   js<number[] | null>(
     c,
     `(() => { const cv = document.querySelector('[data-page="${page}"] .pdf-page canvas'); if (!cv || cv.width < 10) return null;
-      const d = cv.getContext('2d').getImageData(Math.floor(cv.width * 0.5), Math.floor(cv.height * 0.13), 1, 1).data; return [cv.width, cv.height, d[0], d[1], d[2]]; })()`,
+      const d = cv.getContext('2d').getImageData(Math.floor(cv.width * 0.5), Math.floor(cv.height * 0.13), 1, 1).data; if (d[3] === 0) return null; /* noch nicht gemalt */ return [cv.width, cv.height, d[0], d[1], d[2]]; })()`,
   );
 
 const pdf: Scenario = async (c) => {
@@ -2112,7 +2112,51 @@ const guideScenario: Scenario = async (c) => {
   }
 };
 
-const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario, vollbild: vollbildScenario, whiteboard: whiteboardScenario, farben: farbenScenario, anleitung: anleitungScenario, guide: guideScenario };
+/** Sicherheits-Härtung in der laufenden App: Berechtigungen, Fenster, Webview, Node-Zugriff, CSP, Zwischenablage. */
+const sicherheitScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  const r = await js<Record<string, unknown>>(
+    c,
+    `(async () => {
+      const out = {};
+      const q = async (name) => { try { return (await navigator.permissions.query({ name })).state; } catch (e) { return 'error'; } };
+      out.geolocation = await q('geolocation');
+      out.camera = await q('camera');
+      out.microphone = await q('microphone');
+      out.notifications = await q('notifications');
+      out.notificationPermission = await Notification.requestPermission();
+      try { await navigator.mediaDevices.getUserMedia({ video: true }); out.getUserMedia = 'granted'; } catch (e) { out.getUserMedia = 'blocked'; }
+      out.geoPosition = await new Promise((res) => navigator.geolocation.getCurrentPosition(() => res('granted'), () => res('blocked'), { timeout: 3000 }));
+      out.windowOpen = window.open('https://example.com/', '_blank') === null ? 'blocked' : 'opened';
+      out.nodeRequire = typeof require === 'undefined' && typeof process === 'undefined' ? 'none' : 'available';
+      out.csp = !!document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+      try { eval('1'); out.eval = 'allowed'; } catch (e) { out.eval = 'blocked'; }
+      // Internet-Zugriff: CSP erlaubt Verbindungen nur zur App selbst (ein echter Versuch würde eine Konsolenmeldung erzeugen)
+      const cspText = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? '';
+      out.fetchExternal = /connect-src 'self' data: blob:(;|$)/.test(cspText) && !/https?:/.test(cspText) ? 'blocked' : 'allowed';
+      const wv = document.createElement('webview');
+      wv.setAttribute('src', 'https://example.com/');
+      document.body.appendChild(wv);
+      await new Promise((res) => setTimeout(res, 300));
+      out.webview = typeof wv.getURL === 'function' ? 'attached' : 'inert';
+      wv.remove();
+      out.clipboardWrite = await q('clipboard-write');
+      return out;
+    })()`,
+  );
+  c.steps.push(`Sicherheit: ${JSON.stringify(r)}`);
+  for (const k of ['geolocation', 'camera', 'microphone', 'notifications']) assert(r[k] === 'denied', `${k} abgelehnt (${r[k]})`);
+  assert(r.notificationPermission === 'denied', `Benachrichtigungen abgelehnt (${r.notificationPermission})`);
+  assert(r.getUserMedia === 'blocked' && r.geoPosition === 'blocked', 'Kamera und Standort blockiert');
+  assert(r.windowOpen === 'blocked', 'keine neuen Fenster');
+  assert(r.nodeRequire === 'none', 'kein Node.js im Renderer');
+  assert(r.csp === true && r.eval === 'blocked', 'CSP aktiv, eval blockiert');
+  assert(r.fetchExternal === 'blocked', 'keine Verbindungen ins Internet aus der Oberfläche');
+  assert(r.webview === 'inert', 'kein <webview>');
+  assert(r.clipboardWrite === 'granted', `Zwischenablage (Schreiben) erlaubt (${r.clipboardWrite})`);
+};
+
+const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario, vollbild: vollbildScenario, whiteboard: whiteboardScenario, farben: farbenScenario, anleitung: anleitungScenario, guide: guideScenario, sicherheit: sicherheitScenario };
 /** Nur auf Anforderung (--smoke=scrollperf), nicht im Gesamtlauf */
 const extraScenarios: Record<string, Scenario> = { scrollperf: scrollPerfScenario };
 
