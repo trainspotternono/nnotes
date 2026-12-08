@@ -89,7 +89,7 @@ export const MANUAL: Block[] = [
   { h2: '13. Tastenkürzel' },
   { p: 'Werkzeuge: P Stift · H Textmarker · E Radierer · L Lasso · S Formen · T Text · N Haftnotiz · J Sprungmarke · I Bilder · K Laserpointer · C Kommentar · V Auswählen' },
   { p: 'Bearbeiten: Strg+Z Rückgängig · Strg+Y Wiederholen · Strg+C/X/V Kopieren/Ausschneiden/Einfügen · Strg+D Duplizieren · Strg+A Alles auswählen · Strg+G Gruppieren · Strg+Umschalt+G Gruppierung aufheben · Entf Löschen · Esc Auswahl aufheben' },
-  { p: 'Ansicht und Seiten: Strg++ / Strg+− Zoom · Strg+0 Seitenbreite · Bild↑/Bild↓ Seite zurück/vor · R Seite drehen · B Lesezeichen · Strg+E Exportieren · F11 Vollbild · Strg+F Suche (Bibliothek)' },
+  { p: 'Ansicht und Seiten: Strg++ / Strg+− Zoom · Strg+0 oder Doppelklick auf die Seite: Seitenbreite · Bild↑/Bild↓ Seite zurück/vor · R Seite drehen · B Lesezeichen · Strg+E Exportieren · F11 Vollbild · Strg+F Suche (Bibliothek)' },
 
   { h2: '14. Tipps' },
   { p: 'Auf Tablets wie dem Surface läuft nNotes am flüssigsten mit Netzteil und dem Windows-Energiemodus „Beste Leistung“. PowerPoint-Folien als PDF mit „Minimale Größe“ exportieren – das rendert deutlich schneller.' },
@@ -166,7 +166,7 @@ export const MANUAL_EN: Block[] = [
   { h2: '13. Keyboard shortcuts' },
   { p: 'Tools: P pen · H highlighter · E eraser · L lasso · S shapes · T text · N sticky note · J jump mark · I images · K laser pointer · C comment · V select' },
   { p: 'Editing: Ctrl+Z undo · Ctrl+Y redo · Ctrl+C/X/V copy/cut/paste · Ctrl+D duplicate · Ctrl+A select all · Ctrl+G group · Ctrl+Shift+G ungroup · Del delete · Esc clear selection' },
-  { p: 'View and pages: Ctrl++ / Ctrl+− zoom · Ctrl+0 page width · Page Up/Page Down previous/next page · R rotate page · B bookmark · Ctrl+E export · F11 full screen · Ctrl+F search (library)' },
+  { p: 'View and pages: Ctrl++ / Ctrl+− zoom · Ctrl+0 or double-click the page: page width · Page Up/Page Down previous/next page · R rotate page · B bookmark · Ctrl+E export · F11 full screen · Ctrl+F search (library)' },
 
   { h2: '14. Tips' },
   { p: 'On tablets such as the Surface, nNotes runs most smoothly when plugged in and with the Windows power mode “Best performance”. Export PowerPoint slides as PDF with “Minimum size” – that renders much faster.' },

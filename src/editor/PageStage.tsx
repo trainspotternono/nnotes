@@ -15,6 +15,8 @@ export interface StageHandle {
   zoomTo(zoom: number, anchor?: { sx: number; sy: number }): void;
   zoomBy(factor: number): void;
   fit(mode: 'width' | 'page'): void;
+  /** Seite unter diesem Bildschirmpunkt auf Fensterbreite zoomen; die Höhe unter dem Zeiger bleibt stehen */
+  fitWidthAt(clientX: number, clientY: number): void;
   scrollToPage(index: number, smooth?: boolean): void;
   /** Stelle einer Seite ins obere Bilddrittel holen; false = Bühne noch nicht bereit */
   scrollToPoint(index: number, x: number, y: number, smooth?: boolean): boolean;
@@ -46,6 +48,12 @@ export interface InkInput {
 /** Zwei Touch-Kontakte innerhalb dieses Zeitfensters und Abstands gelten als Zoom/Verschieben. */
 export const TWO_FINGER_MS = 160;
 export const TWO_FINGER_PX = 300;
+
+/** Doppelklick (Maus) bzw. Doppeltippen (Finger): höchstens so lange und so weit auseinander */
+const DOUBLE_MS = 400;
+const DOUBLE_PX = { mouse: 6, touch: 24 };
+/** ab diesem Weg ist es Ziehen/Wischen, kein Tippen */
+const TAP_SLOP_PX = 8;
 
 export interface InkContext {
   layout: Layout;
@@ -91,6 +99,10 @@ interface Props {
   single?: number | null;
   /** Im Vollbild soll eine andere Seite gezeigt werden */
   onSingle?: (index: number) => void;
+  /** Erster Klick/Tipp, aus dem ein Doppelklick werden kann */
+  onTap?: () => void;
+  /** Doppelklick (Maus) oder Doppeltippen (Finger beim Verschieben); true = erledigt, das Werkzeug bekommt den zweiten Klick nicht */
+  onDoubleTap?: (p: { clientX: number; clientY: number; touch: boolean }) => boolean;
   /** Zuletzt angesehene Stelle, die beim ersten Anzeigen wiederhergestellt wird */
   initialView?: SavedView | null;
   /** Meldet bei jeder Scroll-/Zoomänderung die aktuelle Stelle (zum Merken) */
@@ -100,7 +112,7 @@ interface Props {
 const WHEEL_ZOOM_SPEED = 0.0022;
 
 export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
-  { pages, sizes, paperColor, direction, onView, ink, onViewport, contentOverlay, renderContent, overlay, renderOverlay, cursor, initialView, onViewState, single = null, onSingle },
+  { pages, sizes, paperColor, direction, onView, ink, onViewport, contentOverlay, renderContent, overlay, renderOverlay, cursor, initialView, onViewState, single = null, onSingle, onTap, onDoubleTap },
   ref,
 ) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -115,8 +127,8 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
   const offset = useMemo(() => contentOffset(layout, metrics), [layout, metrics]);
 
   // Aktuelle Werte für Event-Handler ohne Neu-Registrierung
-  const live = useRef({ layout, metrics, zoom, offset, single, onSingle });
-  live.current = { layout, metrics, zoom, offset, single, onSingle };
+  const live = useRef({ layout, metrics, zoom, offset, single, onSingle, onTap, onDoubleTap });
+  live.current = { layout, metrics, zoom, offset, single, onSingle, onTap, onDoubleTap };
 
   // Nachlauf nach dem Loslassen einer Verschiebe-Geste
   const momentum = useRef<MomentumScroller | null>(null);
@@ -241,6 +253,20 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         const rect = live.current.layout.pages[page];
         if (rect) setZoom(fitZoom(rect.w, rect.h, m.viewportW, m.viewportH, mode));
       },
+      fitWidthAt: (clientX, clientY) => {
+        const el = scrollRef.current;
+        const { layout: l, metrics: m, zoom: z } = live.current;
+        if (!el || !z) return;
+        const r = el.getBoundingClientRect();
+        const sy = clientY - r.top;
+        const d = screenToDoc(l, m, { left: el.scrollLeft, top: el.scrollTop }, clientX - r.left, sy);
+        const p = l.pages[nearestPage(l, d.x, d.y)];
+        if (!p) return;
+        stopMomentum();
+        pendingAnchor.current = { dx: p.x + p.w / 2, dy: d.y, sx: m.viewportW / 2, sy };
+        setZoom(fitZoom(p.w, p.h, m.viewportW, m.viewportH, 'width'));
+        setVp((o) => ({ ...o })); // auch bei unverändertem Zoom auf die Seite ausrichten
+      },
       scrollToPage: (index, smooth = true) => {
         const el = scrollRef.current;
         const { layout: l, zoom: z, offset: o } = live.current;
@@ -352,7 +378,9 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     ignored: Set<number>;
     panOrigin: { left: number; top: number; t: number } | null;
     maxSize: number;
-  }>({ touches: new Map(), pan: null, pinch: null, ink: new Map(), penSeenAt: -1e9, ignored: new Set(), panOrigin: null, maxSize: 0 });
+    /** letzter kurzer Klick/Tipp (für Doppelklick) */
+    tap: { id: number; type: string; x: number; y: number; t: number; second: boolean } | null;
+  }>({ touches: new Map(), pan: null, pinch: null, ink: new Map(), penSeenAt: -1e9, ignored: new Set(), panOrigin: null, maxSize: 0, tap: null });
   const spaceDown = useRef(false);
 
   useEffect(() => {
@@ -457,6 +485,20 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
       momentum.current?.stop();
       // Sprungmarken behandeln ihren Pointer selbst (antippen = springen, ziehen = verschieben)
       if (e.button === 0 && (e.target as Element).closest?.('.jump-mark')) return;
+      // Doppelklick/Doppeltippen = Seitenbreite. Nie mit dem Stift (i-Punkte, Doppelpunkte) oder einem zeichnenden Finger.
+      const tapType = e.pointerType === 'mouse' ? 'mouse' : isTouch && g.touches.size === 0 && !ink?.wantsPointer(e) && touchMayNavigate(now, g.penSeenAt, contactSizeOf(e), palmT()) ? 'touch' : null;
+      const tap = g.tap;
+      g.tap = null;
+      if (tapType && e.button === 0 && !spaceDown.current && live.current.single === null) {
+        const isDouble = !!tap && !tap.second && tap.type === tapType && now - tap.t < DOUBLE_MS && Math.hypot(tap.x - p.x, tap.y - p.y) <= DOUBLE_PX[tapType];
+        // Maus sofort (sonst entstünde ein zweiter Punkt); Finger erst beim Loslassen – es könnte ein Wischen werden
+        if (isDouble && !isTouch && live.current.onDoubleTap?.({ clientX: e.clientX, clientY: e.clientY, touch: false })) {
+          e.preventDefault();
+          return;
+        }
+        g.tap = { id: e.pointerId, type: tapType, x: p.x, y: p.y, t: now, second: isDouble && isTouch };
+        live.current.onTap?.();
+      }
       // Laufende Touch-Navigation (Zoom/Verschieben): weitere Finger gehören dazu
       if (isTouch && g.pinch) {
         g.touches.set(e.pointerId, p);
@@ -526,6 +568,11 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     };
 
     const onMove = (e: PointerEvent) => {
+      // gezogen statt geklickt → kein Doppelklick
+      if (g.tap && g.tap.type === e.pointerType && e.buttons) {
+        const q = local(e);
+        if (Math.hypot(q.x - g.tap.x, q.y - g.tap.y) > TAP_SLOP_PX) g.tap = null;
+      }
       const gi = g.ink.get(e.pointerId);
       if (gi && ink) {
         const q = local(e);
@@ -589,6 +636,14 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
       if (g.ignored.delete(e.pointerId)) return;
       g.touches.delete(e.pointerId);
       const cancelled = e.type === 'pointercancel';
+      if (g.tap?.second && g.tap.id === e.pointerId) {
+        const quick = performance.now() - g.tap.t < DOUBLE_MS;
+        g.tap = null;
+        if (!cancelled && quick && !g.pinch && live.current.onDoubleTap?.({ clientX: e.clientX, clientY: e.clientY, touch: true })) {
+          g.pan = null;
+          return;
+        }
+      }
       if (g.pinch && g.touches.size < 2) {
         g.pinch = null;
         const rest = [...g.touches.entries()][0];

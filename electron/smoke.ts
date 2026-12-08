@@ -1226,6 +1226,62 @@ const glideScenario: Scenario = async (c) => {
   await key(c, 'z', ['control']); // Teststrich entfernen
   await sleep(300);
 
+  await click(c, '[data-testid=zoom-fit]');
+  await sleep(300);
+  // Doppelklick (Maus) = Seitenbreite, ohne Punkte zu hinterlassen; Doppeltippen mit dem Finger ebenso
+  {
+    const strokeCount = () => js<string>(c, `document.querySelector('[data-testid=editor]').dataset.strokes`);
+    const fitPct = await zoomPct(c);
+    const twice = async (x: number, y: number) => {
+      for (const n of [1, 2]) {
+        c.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: n });
+        c.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: n });
+        await sleep(70);
+      }
+      await sleep(350);
+    };
+    await key(c, 'p');
+    const strokes0 = await strokeCount();
+    await click(c, '[data-testid=zoom-out]');
+    await click(c, '[data-testid=zoom-out]');
+    assert((await zoomPct(c)) < fitPct, 'verkleinert');
+    await twice(700, 420);
+    assert((await zoomPct(c)) === fitPct, `Doppelklick zoomt auf Seitenbreite (${await zoomPct(c)} statt ${fitPct} %)`);
+    assert((await strokeCount()) === strokes0, 'Doppelklick hinterlässt keine Punkte');
+    // zwei Klicks an verschiedenen Stellen bleiben normale Punkte
+    await click(c, '[data-testid=zoom-out]');
+    const small = await zoomPct(c);
+    for (const x of [600, 700]) {
+      c.wc.sendInputEvent({ type: 'mouseDown', x, y: 420, button: 'left', clickCount: 1 });
+      c.wc.sendInputEvent({ type: 'mouseUp', x, y: 420, button: 'left', clickCount: 1 });
+      await sleep(70);
+    }
+    await sleep(300);
+    assert((await zoomPct(c)) === small && Number(await strokeCount()) === Number(strokes0) + 2, 'zwei einzelne Punkte zoomen nicht');
+    await key(c, 'z', ['control']);
+    await key(c, 'z', ['control']);
+    for (let i = 0; i < 2; i++) {
+      await touch(c, 'touchStart', 700, 420);
+      await touch(c, 'touchEnd', 0, 0);
+      await sleep(70);
+    }
+    await sleep(350);
+    assert((await zoomPct(c)) === fitPct && (await strokeCount()) === strokes0, `Doppeltippen mit dem Finger (${await zoomPct(c)} %)`);
+    // Tippen und gleich danach an derselben Stelle wischen = scrollen, nicht zoomen
+    await click(c, '[data-testid=zoom-out]');
+    const z = await zoomPct(c);
+    await sleep(500);
+    const topBefore = await top();
+    await touch(c, 'touchStart', 640, 650);
+    await touch(c, 'touchEnd', 0, 0);
+    await flick(200);
+    await sleep(200);
+    assert((await zoomPct(c)) === z && (await top()) > topBefore + 100, 'Tippen + Wischen scrollt');
+    await click(c, '[data-testid=zoom-fit]');
+    await sleep(300);
+    c.steps.push('Doppelklick/Doppeltippen zoomt auf Seitenbreite, ohne Punkte zu zeichnen');
+  }
+
   // 1) Schneller Wisch: läuft nach dem Loslassen weiter …
   await toTop();
   await flick();
@@ -1957,6 +2013,14 @@ const vollbildScenario: Scenario = async (c) => {
   const fsId = readJsonFile<{ notebooks: { id: string; title: string }[] }>(path.join(c.dataDir, 'library.json'))!.notebooks.find((n) => n.title === 'Vollbild')!.id;
   const strokes = readJsonFile<{ pages: { strokes: unknown[] }[] }>(path.join(c.dataDir, 'notebooks', `${fsId}.json`))!.pages.map((p) => p.strokes.length);
   assert(strokes.join() === '0,1,0', `Strich auf Folie 2 (${strokes})`);
+  // Rückgängig und Auswählen in der Zeichenleiste
+  const ds = (k: string) => js<string>(c, `document.querySelector('[data-testid=editor]').dataset.${k}`);
+  await click(c, '[data-testid=dock-undo]');
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.strokes === '0'`, 'Rückgängig in der Zeichenleiste');
+  await click(c, '[data-testid=dock-select]');
+  assert((await ds('tool')) === 'select', 'Auswählen in der Zeichenleiste');
+  await click(c, '[data-testid=dock-select]');
+  assert((await ds('tool')) === 'pen', 'erneut tippen: zurück zum vorherigen Werkzeug');
   await key(c, 'Right');
   await expectSlide(2);
   assert(await js<boolean>(c, `document.querySelector('[data-testid=slide-next]').disabled`), 'letzte Folie: Weiter gesperrt');
@@ -1969,6 +2033,7 @@ const vollbildScenario: Scenario = async (c) => {
   c.steps.push('Vollbild: eine Folie bildschirmfüllend, nur Zeichenleiste und Pfeile; Blättern per Pfeil und Tastatur');
   await click(c, '[data-testid=slide-exit]');
   await waitFs(false, 'Knopf in der Zeichenleiste beendet Vollbild');
+  assert((await count(c, '[data-testid=dock-undo]')) === 0, 'Zusatzknöpfe nur im Vollbild');
   await waitUntil(c, `document.querySelector('.stage').dataset.zoom === '${zoomBefore}' && document.querySelector('[data-testid=page-indicator]').textContent.includes('2')`, 'danach: alter Zoom, zuletzt gezeigte Seite');
   assert((await shown('.editor-nav')) && (await shown('.editor > .toolbar')), 'Leisten wieder da');
   await key(c, 'F11');

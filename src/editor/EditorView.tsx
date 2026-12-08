@@ -34,6 +34,7 @@ import { CommentPins, SelectionBar, ShapeBar, TextEditor, type SelectionActions 
 import { PageStage, type StageHandle, type ViewInfo, type ViewportListener } from './PageStage';
 import * as P from './pages';
 import { createUiStore, useUi } from './store';
+import { PageWidthIcon } from './PageWidthIcon';
 import { Thumbnails } from './Thumbnails';
 import { TOOL_KEYS, ToolPalette } from './ToolPalette';
 import { ToolDock } from './ToolDock';
@@ -354,6 +355,29 @@ export function EditorView({
     },
     [store],
   );
+  // ------------------------------------------------------------ Doppelklick = Seitenbreite
+  const tapBase = useRef<Page[] | null>(null);
+  const onStageTap = () => {
+    tapBase.current = histRef.current?.present ?? null;
+  };
+  const onStageDoubleTap = (p: { clientX: number; clientY: number; touch: boolean }): boolean => {
+    const tool = tools.tool;
+    if (!p.touch) {
+      // Diese Werkzeuge brauchen schnelle Klicks selbst (Textfeld, Notiz, Marke, Kommentar setzen, radieren)
+      if (tool === 'text' || tool === 'sticky' || tool === 'mark' || tool === 'comment' || tool === 'eraser') return false;
+      if (tool === 'select') {
+        const at = stage.current?.docAt(p.clientX, p.clientY);
+        const page = at && histRef.current?.present[at.page];
+        if (page && hitObject(page, at.x, at.y, 4 / view.zoom, ['text'])) return false; // Doppelklick auf Text = bearbeiten
+      }
+      // Der erste Klick hat mit dem Stift einen Punkt gesetzt → spurlos entfernen
+      const base = tapBase.current;
+      if (tool === 'pen' || tool === 'highlighter' || tool === 'shape')
+        setHist((h) => (h && base && h.past[h.past.length - 1] === base ? { past: h.past.slice(0, -1), present: base, future: [] } : h));
+    }
+    stage.current?.fitWidthAt(p.clientX, p.clientY);
+    return true;
+  };
   /** Kommentare im Vollbild nur, solange das Kommentar-Werkzeug aktiv ist */
   const commentsVisible = !fullScreen || tools.tool === 'comment';
 
@@ -1118,6 +1142,7 @@ export function EditorView({
     await leave();
     onBack();
   };
+  const toggleSelect = () => setTools((s) => selectTool(s, s.tool === 'select' ? (s.previousTool === 'select' ? 'pen' : s.previousTool) : 'select'));
   const showTabs = !!tabs && tabs.ids.length > 0;
 
   return (
@@ -1200,7 +1225,7 @@ export function EditorView({
         <div className="toolbar-sep" />
         <button
           className={`select-mode-btn${shownTools.tool === 'select' ? ' active' : ''}${stylusTool === 'select' && tools.tool !== 'select' ? ' stylus-temp' : ''}`}
-          onClick={() => setTools((s) => selectTool(s, s.tool === 'select' ? (s.previousTool === 'select' ? 'pen' : s.previousTool) : 'select'))}
+          onClick={toggleSelect}
           aria-pressed={tools.tool === 'select'}
           title={t('Auswahlmodus (V): Striche, Formen, Texte, Haftnotizen und Bilder antippen oder mit Rahmen auswählen, dann verschieben, skalieren, drehen oder löschen – mit Maus, Finger oder Stift')}
           data-testid="tool-select"
@@ -1234,8 +1259,8 @@ export function EditorView({
           <button className="icon-btn" onClick={() => stage.current?.zoomBy(1.2)} title={t('Vergrößern (Strg++)')} data-testid="zoom-in">
             <ZoomIn size={18} strokeWidth={1.7} />
           </button>
-          <button className="icon-btn" onClick={() => stage.current?.fit('width')} title={t('Seitenbreite (Strg+0)')} data-testid="zoom-fit">
-            <Maximize size={17} strokeWidth={1.7} />
+          <button className="icon-btn" onClick={() => stage.current?.fit('width')} title={t('Auf Seitenbreite zoomen (Strg+0 oder Doppelklick auf die Seite)')} data-testid="zoom-fit">
+            <PageWidthIcon />
           </button>
           <div className="toolbar-sep" />
           <button className="icon-btn" onClick={() => addPage(current + 1)} title={t('Seite hinzufügen')} data-testid="toolbar-add-page">
@@ -1303,6 +1328,8 @@ export function EditorView({
               renderOverlay={renderOverlay}
               single={shownSlide}
               onSingle={showSlide}
+              onTap={onStageTap}
+              onDoubleTap={onStageDoubleTap}
               initialView={initialView}
               onViewState={onViewState}
             />
@@ -1322,6 +1349,25 @@ export function EditorView({
             />
           )}
           <ToolDock largeUi={tools.touch.largeUi}>
+            {fullScreen && (
+              <>
+                <div className="toolbar-group">
+                  <button className="icon-btn" onClick={undo} disabled={!hist?.past.length} title={t('Rückgängig (Strg+Z)')} data-testid="dock-undo">
+                    <Undo2 size={18} strokeWidth={1.8} />
+                  </button>
+                  <button
+                    className={`icon-btn${shownTools.tool === 'select' ? ' active' : ''}`}
+                    onClick={toggleSelect}
+                    aria-pressed={tools.tool === 'select'}
+                    title={t('Auswählen (V)')}
+                    data-testid="dock-select"
+                  >
+                    <MousePointer2 size={18} strokeWidth={1.8} />
+                  </button>
+                </div>
+                <div className="toolbar-sep" />
+              </>
+            )}
             <ToolPalette
               tools={tools}
               setTools={setTools}
@@ -1410,7 +1456,7 @@ export function EditorView({
           items={[
             ...[50, 75, 100, 150, 200, 300].map((z): MenuItem => ({ id: `zoom-${z}`, label: `${z} %`, checked: zoomPct === z, onSelect: () => stage.current?.zoomTo(z / 100) })),
             'separator',
-            { id: 'zoom-width', label: t('Seitenbreite'), onSelect: () => stage.current?.fit('width') },
+            { id: 'zoom-width', label: t('Seitenbreite'), icon: <PageWidthIcon size={16} />, onSelect: () => stage.current?.fit('width') },
             { id: 'zoom-page', label: t('Ganze Seite'), onSelect: () => stage.current?.fit('page') },
           ]}
         />

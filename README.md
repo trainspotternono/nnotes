@@ -178,6 +178,12 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 - **Dokumentformat:** nNotes speichert `.nnotes` (`application/vnd.nnotes.document+zip`). App-spezifische Kennungen stehen in `shared/brand.ts`.
 - **Installer:** `npm run dist` → `release\nNotes-<Version>-Setup.exe` (Deutsch/Englisch, Installationsort wählbar, Startmenü + Desktop, `.nnotes`-Zuordnung, Deinstallation über „Apps“, Notizen bleiben erhalten) und `release\nNotes-<Version>-portable.exe`. Grafiken: `npm run assets` (erzeugt `build\icon.ico`, `build\installerSidebar.bmp`); Deinstallations-Ergänzung in `build\installer.nsh`.
 
+## Neu in 0.8.0: Doppelklick-Zoom
+
+- **Doppelklick auf die Seite** (Maus) oder Doppeltippen (Finger) zoomt auf Seitenbreite, außerhalb des Vollbilds. Nicht mit dem Stift und nicht bei Text, Haftnotiz, Sprungmarke, Kommentar und Radierer (dort zählen schnelle Klicks); Doppelklick auf Text mit „Auswählen“ bearbeitet weiterhin den Text.
+- **Vollbild:** „Rückgängig“ und „Auswählen“ liegen dort zusätzlich in der Zeichenleiste.
+- **Neues Symbol für „Seitenbreite“**, nicht mehr mit dem Vollbild-Symbol zu verwechseln.
+
 ## Neu in 0.7.0: Vollbild zum Präsentieren
 
 - **Vollbild (F11):** Im Editor zeigt das Vollbild nur die aktuelle Seite bildschirmfüllend und die verschiebbare Zeichenleiste. Blättern: Pfeile unten rechts, Pfeiltasten oder Bild↑/Bild↓ (auch Presenter). Beenden: F11, Esc oder der Knopf am Ende der Zeichenleiste.
