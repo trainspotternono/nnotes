@@ -1914,16 +1914,69 @@ const vollbildScenario: Scenario = async (c) => {
   await screenshot(c, 'vollbild-bibliothek');
   await key(c, 'F11');
   await waitFs(false, 'F11 beendet Vollbild');
-  // im Editor
+  // im Editor = Präsentation: nur Folie, Zeichenleiste und zwei Pfeile
+  await js(c, `localStorage.removeItem('pw.tools.v3')`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
   await createNotebook(c, 'Vollbild', 'blank', false);
   await waitFor(c, '[data-testid=editor]');
+  for (let i = 0; i < 2; i++) await click(c, '[data-testid=toolbar-add-page]');
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.pages === '3'`, '3 Seiten');
+  await js(c, `document.querySelector('[data-testid=stage]').scrollTop = 0`);
+  await sleep(500);
+  const zoomBefore = await js<string>(c, `document.querySelector('.stage').dataset.zoom`);
+  assert((await count(c, '[data-testid=slide-nav]')) === 0, 'Pfeile nur im Vollbild');
   await key(c, 'F11');
   await waitFs(true, 'Editor: F11 schaltet Vollbild ein');
+  await sleep(600);
+  const shown = (s: string) => js<boolean>(c, `[...document.querySelectorAll(${JSON.stringify(s)})].some((e) => e.getClientRects().length > 0)`);
+  for (const s of ['.editor-nav', '.editor > .toolbar', '.thumbs', '[data-testid=comments-panel]', '[data-testid=sticky-templates]']) assert(!(await shown(s)), `im Vollbild ausgeblendet: ${s}`);
+  assert((await shown('[data-testid=tool-dock]')) && (await shown('[data-testid=tool-sticky]')) && (await shown('[data-testid=tool-laser]')), 'Zeichenleiste bleibt');
+  const slide = () =>
+    js<{ pages: string[]; fits: boolean; fills: boolean }>(
+      c,
+      `(() => { const p = [...document.querySelectorAll('[data-testid=page]')]; const r = p[0].getBoundingClientRect(); const w = innerWidth, h = innerHeight;
+        return { pages: p.map((e) => e.dataset.page), fits: r.left >= -1 && r.top >= -1 && r.right <= w + 1 && r.bottom <= h + 1, fills: Math.abs(r.width - w) < 2 || Math.abs(r.height - h) < 2 }; })()`,
+    );
+  const expectSlide = async (n: number) => {
+    await waitUntil(c, `document.querySelectorAll('[data-testid=page]').length === 1 && document.querySelector('[data-testid=page]').dataset.page === '${n}'`, `Folie ${n + 1}`);
+    await sleep(200);
+    const s = await slide();
+    assert(s.fits && s.fills, `Folie ${n + 1} füllt den Bildschirm (${JSON.stringify(s)})`);
+  };
+  await expectSlide(0);
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=slide-prev]').disabled`), 'erste Folie: Zurück gesperrt');
+  await click(c, '[data-testid=slide-next]');
+  await expectSlide(1);
+  // Zeichnen landet auf der gezeigten Folie
+  await key(c, 'p');
+  const mid = await js<[number, number]>(c, `[Math.round(innerWidth / 2), Math.round(innerHeight / 2)]`);
+  await drag(c, [mid, [mid[0] + 40, mid[1] + 30], [mid[0] + 90, mid[1] - 20]]);
+  await sleep(900);
   await screenshot(c, 'vollbild-editor');
-  await click(c, '[data-testid=more-menu]');
-  await click(c, '[data-testid=ctx-fullscreen]');
-  await waitFs(false, 'Menüpunkt „Vollbild beenden“');
-  c.steps.push('Vollbild: Knopf, F11 und Menüpunkt in Bibliothek und Editor');
+  const fsId = readJsonFile<{ notebooks: { id: string; title: string }[] }>(path.join(c.dataDir, 'library.json'))!.notebooks.find((n) => n.title === 'Vollbild')!.id;
+  const strokes = readJsonFile<{ pages: { strokes: unknown[] }[] }>(path.join(c.dataDir, 'notebooks', `${fsId}.json`))!.pages.map((p) => p.strokes.length);
+  assert(strokes.join() === '0,1,0', `Strich auf Folie 2 (${strokes})`);
+  await key(c, 'Right');
+  await expectSlide(2);
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=slide-next]').disabled`), 'letzte Folie: Weiter gesperrt');
+  await key(c, 'PageUp');
+  await expectSlide(1);
+  await click(c, '[data-testid=slide-prev]');
+  await expectSlide(0);
+  await click(c, '[data-testid=slide-next]');
+  await expectSlide(1);
+  c.steps.push('Vollbild: eine Folie bildschirmfüllend, nur Zeichenleiste und Pfeile; Blättern per Pfeil und Tastatur');
+  await click(c, '[data-testid=slide-exit]');
+  await waitFs(false, 'Knopf in der Zeichenleiste beendet Vollbild');
+  await waitUntil(c, `document.querySelector('.stage').dataset.zoom === '${zoomBefore}' && document.querySelector('[data-testid=page-indicator]').textContent.includes('2')`, 'danach: alter Zoom, zuletzt gezeigte Seite');
+  assert((await shown('.editor-nav')) && (await shown('.editor > .toolbar')), 'Leisten wieder da');
+  await key(c, 'F11');
+  await waitFs(true, 'erneut Vollbild');
+  await sleep(300);
+  await key(c, 'Escape');
+  await waitFs(false, 'Esc beendet Vollbild');
+  c.steps.push('Vollbild beenden: Knopf, Esc, F11; Seite und Zoom bleiben');
   await click(c, '[data-testid=editor-back]');
   await waitFor(c, '[data-testid=library]');
 };

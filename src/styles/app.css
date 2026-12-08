@@ -3405,3 +3405,48 @@ input {
   border: 0;
   padding: 0;
 }
+
+/* ---------- Vollbild im Editor: nur Folie, Zeichenleiste und Pfeile */
+.editor.presenting {
+  grid-template-rows: minmax(0, 1fr);
+}
+.editor.presenting > .editor-nav,
+.editor.presenting > .toolbar {
+  display: none;
+}
+.editor.presenting .stage {
+  background: rgb(12, 12, 12);
+}
+.editor.presenting .page-sheet {
+  box-shadow: none;
+  border-radius: 0;
+}
+/* keine Bildlaufleisten: sie würden die eingepasste Folie verkleinern */
+.editor.presenting .stage-scroll::-webkit-scrollbar {
+  display: none;
+}
+.slide-nav {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+}
+.slide-nav button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(12, 12, 12, 0.55);
+  color: rgb(242, 242, 242);
+  opacity: 0.4;
+  transition: opacity 0.15s;
+}
+.slide-nav button:hover:not(:disabled),
+.slide-nav button:focus-visible {
+  opacity: 1;
+}
+.slide-nav button:disabled {
+  opacity: 0.12;
+}

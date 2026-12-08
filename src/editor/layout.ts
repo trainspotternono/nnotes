@@ -23,6 +23,8 @@ export interface Layout {
   width: number;
   height: number;
   direction: ScrollDirection;
+  /** Rand um alle Seiten in pt; fehlt = PAGE_PADDING */
+  padding?: number;
 }
 
 /**
@@ -42,6 +44,18 @@ export function computeLayout(sizes: { w: number; h: number }[], direction: Scro
   return direction === 'vertical' ? { pages, width: maxW, height: span, direction } : { pages, width: span, height: maxH, direction };
 }
 
+/** Abseits des sichtbaren Bereichs (pt) – dort liegen im Vollbild alle nicht gezeigten Seiten */
+const OFFSTAGE = -1e6;
+
+/**
+ * Vollbild: nur Seite `index` im Scrollbereich, ohne Rand. Die übrigen behalten ihren Platz in `pages`
+ * (Werkzeuge, Tinte und Marken arbeiten mit Seitenindizes), liegen aber weit außerhalb.
+ */
+export function singleLayout(sizes: { w: number; h: number }[], index: number, direction: ScrollDirection): Layout {
+  const { w, h } = sizes[index] ?? { w: 0, h: 0 };
+  return { pages: sizes.map((s, i) => ({ index: i, x: i === index ? 0 : OFFSTAGE, y: 0, w: s.w, h: s.h })), width: w, height: h, direction, padding: 0 };
+}
+
 export interface ViewMetrics {
   zoom: number;
   viewportW: number;
@@ -50,7 +64,7 @@ export interface ViewMetrics {
 
 /** Versatz des Dokumentursprungs im Scrollinhalt (zentriert, wenn kleiner als der Viewport). */
 export function contentOffset(layout: Layout, m: ViewMetrics): { x: number; y: number; scrollW: number; scrollH: number } {
-  const pad = PAGE_PADDING * m.zoom;
+  const pad = (layout.padding ?? PAGE_PADDING) * m.zoom;
   const w = layout.width * m.zoom;
   const h = layout.height * m.zoom;
   const x = Math.max(pad, (m.viewportW - w) / 2);
@@ -106,8 +120,8 @@ export function visiblePages(layout: Layout, view: { x: number; y: number; w: nu
 }
 
 /** Zoom, bei dem die Seitenbreite (bzw. ganze Seite) in den Viewport passt. */
-export function fitZoom(w: number, h: number, viewportW: number, viewportH: number, mode: 'width' | 'page'): number {
-  const zw = viewportW / (w + 2 * PAGE_PADDING);
+export function fitZoom(w: number, h: number, viewportW: number, viewportH: number, mode: 'width' | 'page', padding = PAGE_PADDING): number {
+  const zw = viewportW / (w + 2 * padding);
   if (mode === 'width') return clampZoom(zw);
-  return clampZoom(Math.min(zw, viewportH / (h + 2 * PAGE_PADDING)));
+  return clampZoom(Math.min(zw, viewportH / (h + 2 * padding)));
 }

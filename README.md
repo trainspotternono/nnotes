@@ -178,6 +178,10 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 - **Dokumentformat:** nNotes speichert `.nnotes` (`application/vnd.nnotes.document+zip`). App-spezifische Kennungen stehen in `shared/brand.ts`.
 - **Installer:** `npm run dist` → `release\nNotes-<Version>-Setup.exe` (Deutsch/Englisch, Installationsort wählbar, Startmenü + Desktop, `.nnotes`-Zuordnung, Deinstallation über „Apps“, Notizen bleiben erhalten) und `release\nNotes-<Version>-portable.exe`. Grafiken: `npm run assets` (erzeugt `build\icon.ico`, `build\installerSidebar.bmp`); Deinstallations-Ergänzung in `build\installer.nsh`.
 
+## Neu in 0.7.0: Vollbild zum Präsentieren
+
+- **Vollbild (F11):** Im Editor zeigt das Vollbild nur die aktuelle Seite bildschirmfüllend und die verschiebbare Zeichenleiste. Blättern: Pfeile unten rechts, Pfeiltasten oder Bild↑/Bild↓ (auch Presenter). Beenden: F11, Esc oder der Knopf am Ende der Zeichenleiste.
+
 ## Neu in 0.6.0: Sprungmarken
 
 - **Sprungmarken (Querverweise):** Werkzeug neben der Haftnotiz (Taste **J**). Auf die Seite tippen, Name, Farbe (6 Vorschläge + eigene) und Ziel wählen. Das Ziel ist eine Marke im selben oder in einem anderen Dokument. Klick auf die Marke springt dorthin und öffnet das Dokument bei Bedarf; „Zurück“ in der Meldung führt wieder zur Ausgangsstelle. „Alle Sprungmarken“ (Werkzeugleiste oder ⋯-Menü): Marken aller Dokumente suchen, anspringen, bearbeiten, löschen. Verknüpft wird über die Marken-ID (`pages[].marks`, Verzeichnis in `NotebookMeta.marks`, Logik in `src/lib/marks.ts`), daher stimmen Verweise auch nach Export/Import. Ältere Programmversionen kennen Sprungmarken nicht und entfernen sie beim Speichern: alle Geräte aktualisieren.

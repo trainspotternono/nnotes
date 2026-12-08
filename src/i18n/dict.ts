@@ -773,4 +773,6 @@ export const DICT: Record<string, [string, string, string, string]> = {
   "Ziel „{name}“ nicht gefunden. Liegt „{notebook}“ noch nicht in der Bibliothek? Nach dem Importieren funktioniert der Sprung.": ["Target “{name}” not found. Is “{notebook}” not in the library yet? The jump works once it has been imported.", "Destino «{name}» no encontrado. ¿«{notebook}» aún no está en la biblioteca? El salto funcionará tras importarlo.", "Destinazione «{name}» non trovata. «{notebook}» non è ancora nella libreria? Il salto funzionerà dopo l’importazione.", "Cible « {name} » introuvable. « {notebook} » n’est pas encore dans la bibliothèque ? Le saut fonctionnera après l’importation."],
   "Diese Sprungmarke gibt es nicht mehr": ["This jump mark no longer exists", "Esta marca de salto ya no existe", "Questo segnalibro di salto non esiste più", "Ce repère de saut n’existe plus"],
   "Sprungmarken einzeichnen": ["Draw jump marks", "Dibujar marcas de salto", "Disegna segnalibri di salto", "Dessiner les repères de saut"],
+  "Vorherige Seite": ["Previous page", "Página anterior", "Pagina precedente", "Page précédente"],
+  "Nächste Seite": ["Next page", "Página siguiente", "Pagina successiva", "Page suivante"],
 };

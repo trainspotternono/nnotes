@@ -106,3 +106,19 @@ describe('Layout', () => {
     expect(Ly.clampZoom(0)).toBe(Ly.MIN_ZOOM);
   });
 });
+
+describe('Vollbild: eine Seite', () => {
+  const sizes = [{ w: 595, h: 842 }, { w: 960, h: 540 }, { w: 595, h: 842 }];
+  it('zeigt nur die gewählte Seite, randlos und mittig; Indizes bleiben', () => {
+    const l = Ly.singleLayout(sizes, 1, 'vertical');
+    expect(l.pages.map((p) => p.index)).toEqual([0, 1, 2]);
+    const zoom = Ly.fitZoom(960, 540, 1920, 1200, 'page', 0);
+    expect(zoom).toBe(2);
+    const m = { zoom, viewportW: 1920, viewportH: 1200 };
+    expect(Ly.contentOffset(l, m)).toEqual({ x: 0, y: 60, scrollW: 1920, scrollH: 1200 });
+    const c = Ly.screenToDoc(l, m, { left: 0, top: 0 }, 960, 600);
+    expect(Ly.nearestPage(l, c.x, c.y)).toBe(1);
+    expect(Ly.pageAt(l, c.x, c.y)?.index).toBe(1);
+    expect(Ly.visiblePages(l, { x: 0, y: 0, w: 960, h: 600 }, 2000).map((p) => p.index)).toEqual([1]);
+  });
+});

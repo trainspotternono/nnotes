@@ -4,7 +4,7 @@ import { PaperBackground } from '../paper/PaperBackground';
 import { PdfCanvas } from '../pdf/PdfCanvas';
 import type { PdfRegion } from '../pdf/pdf';
 import {
-  clampZoom, computeLayout, contentOffset, fitZoom, nearestPage, pageAt, screenToDoc, scrollForAnchor, visiblePages,
+  clampZoom, computeLayout, contentOffset, fitZoom, nearestPage, pageAt, screenToDoc, scrollForAnchor, singleLayout, visiblePages,
   type Layout, type PageRect, type ScrollDirection,
 } from './layout';
 import type { SavedView } from './viewMemory';
@@ -87,6 +87,10 @@ interface Props {
   /** DOM-Overlay, das bei jeder Ansichtsänderung neu positioniert wird (Pins, Textfeld, Auswahlleiste). */
   renderOverlay?: (v: Parameters<ViewportListener>[0]) => React.ReactNode;
   cursor?: string;
+  /** Vollbild: nur diese Seite zeigen, bildschirmfüllend (null = normale Ansicht) */
+  single?: number | null;
+  /** Im Vollbild soll eine andere Seite gezeigt werden */
+  onSingle?: (index: number) => void;
   /** Zuletzt angesehene Stelle, die beim ersten Anzeigen wiederhergestellt wird */
   initialView?: SavedView | null;
   /** Meldet bei jeder Scroll-/Zoomänderung die aktuelle Stelle (zum Merken) */
@@ -96,7 +100,7 @@ interface Props {
 const WHEEL_ZOOM_SPEED = 0.0022;
 
 export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
-  { pages, sizes, paperColor, direction, onView, ink, onViewport, contentOverlay, renderContent, overlay, renderOverlay, cursor, initialView, onViewState },
+  { pages, sizes, paperColor, direction, onView, ink, onViewport, contentOverlay, renderContent, overlay, renderOverlay, cursor, initialView, onViewState, single = null, onSingle },
   ref,
 ) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -106,13 +110,13 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
   const pendingAnchor = useRef<{ dx: number; dy: number; sx: number; sy: number } | null>(null);
   const pendingPage = useRef<number | null>(null);
 
-  const layout = useMemo(() => computeLayout(sizes, direction), [sizes, direction]);
+  const layout = useMemo(() => (single === null ? computeLayout(sizes, direction) : singleLayout(sizes, single, direction)), [sizes, direction, single]);
   const metrics = useMemo(() => ({ zoom: zoom || 1, viewportW: vp.w, viewportH: vp.h }), [zoom, vp]);
   const offset = useMemo(() => contentOffset(layout, metrics), [layout, metrics]);
 
   // Aktuelle Werte für Event-Handler ohne Neu-Registrierung
-  const live = useRef({ layout, metrics, zoom, offset });
-  live.current = { layout, metrics, zoom, offset };
+  const live = useRef({ layout, metrics, zoom, offset, single, onSingle });
+  live.current = { layout, metrics, zoom, offset, single, onSingle };
 
   // Nachlauf nach dem Loslassen einer Verschiebe-Geste
   const momentum = useRef<MomentumScroller | null>(null);
@@ -174,6 +178,35 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     setScroll({ left: el.scrollLeft, top: el.scrollTop });
   }, [zoom, layout, metrics, offset, direction]);
 
+  // Vollbild: Seite einpassen (beim Einschalten, Blättern, anderer Bildschirmgröße); danach zurück zur vorherigen Ansicht
+  const normalView = useRef<SavedView | null>(initialView ?? null);
+  const shownSingle = useRef<number | null>(null);
+  const slideW = single === null ? 0 : (sizes[single]?.w ?? 0);
+  const slideH = single === null ? 0 : (sizes[single]?.h ?? 0);
+  useLayoutEffect(() => {
+    if (vp.w <= 0 || vp.h <= 0) return;
+    const was = shownSingle.current;
+    shownSingle.current = single;
+    if (single !== null) {
+      if (!slideW || !slideH) return;
+      momentum.current?.stop();
+      pendingAnchor.current = null;
+      pendingPage.current = null;
+      setZoom(fitZoom(slideW, slideH, vp.w, vp.h, 'page', 0));
+      return;
+    }
+    if (was === null) return;
+    const v = normalView.current;
+    const p = layout.pages[Math.min(was, layout.pages.length - 1)];
+    if (!p) return;
+    const z = v?.zoom ?? fitZoom(p.w, p.h, vp.w, vp.h, 'width');
+    if (v && v.page === was) pendingAnchor.current = { dx: p.x + v.fx * p.w, dy: p.y + v.fy * p.h, sx: vp.w / 2, sy: vp.h / 2 };
+    else pendingPage.current = was;
+    setZoom(clampZoom(z));
+    setVp((o) => ({ ...o })); // Anker auch anwenden, wenn der Zoom zufällig gleich bleibt
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [single, slideW, slideH, vp.w, vp.h]);
+
   const zoomTo = useCallback((z: number, anchor?: { sx: number; sy: number }) => {
     const el = scrollRef.current;
     const { layout: l, metrics: m, zoom: cur } = live.current;
@@ -194,10 +227,15 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
       zoomTo,
       zoomBy: (f) => zoomTo(live.current.zoom * f),
       fit: (mode) => {
-        const { metrics: m } = live.current;
+        const { metrics: m, single: only } = live.current;
         const el = scrollRef.current;
         if (!el) return;
         stopMomentum();
+        if (only !== null) {
+          const r = live.current.layout.pages[only];
+          if (r) setZoom(fitZoom(r.w, r.h, m.viewportW, m.viewportH, 'page', 0));
+          return;
+        }
         const page = nearestPage(live.current.layout, ...centerDoc(el));
         pendingPage.current = page;
         const rect = live.current.layout.pages[page];
@@ -209,6 +247,10 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         const p = l.pages[index];
         if (!el || !p) return;
         stopMomentum();
+        if (live.current.single !== null) {
+          live.current.onSingle?.(index);
+          return;
+        }
         const target = direction === 'vertical' ? { top: o.y + p.y * z - 16 } : { left: o.x + p.x * z - 16 };
         el.scrollTo({ ...target, behavior: smooth ? 'smooth' : 'auto' });
       },
@@ -218,6 +260,10 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         const p = l.pages[index];
         if (!el || !p || !z || !m.viewportH) return false;
         stopMomentum();
+        if (live.current.single !== null) {
+          live.current.onSingle?.(index);
+          return true;
+        }
         el.scrollTo({ left: o.x + (p.x + x) * z - m.viewportW / 2, top: o.y + (p.y + y) * z - m.viewportH / 3, behavior: smooth ? 'smooth' : 'auto' });
         return true;
       },
@@ -259,7 +305,14 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     const p = layout.pages[lastPage.current];
     if (p && p.w > 0 && p.h > 0) {
       const f = (n: number) => Math.min(1, Math.max(0, n));
-      viewState.current?.({ page: lastPage.current, fx: f((x - p.x) / p.w), fy: f((y - p.y) / p.h), zoom });
+      const v = normalView.current;
+      if (single === null && shownSingle.current === null && !pendingAnchor.current) {
+        normalView.current = { page: lastPage.current, fx: f((x - p.x) / p.w), fy: f((y - p.y) / p.h), zoom };
+        viewState.current?.(normalView.current);
+      } else if (single !== null) {
+        // im Vollbild nur die Seite merken, nicht den Vollbild-Zoom
+        viewState.current?.(v && v.page === single ? v : { page: single, fx: 0.5, fy: 0.3, zoom: v?.zoom ?? zoom });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom, scroll, layout, onView]);
@@ -587,7 +640,7 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
       <div ref={scrollRef} className="stage-scroll" onScroll={onScroll} style={{ cursor }} data-testid="stage">
         <div className="stage-content" style={{ width: offset.scrollW, height: offset.scrollH }}>
           {zoom > 0 &&
-            layout.pages.map((p) => (
+            layout.pages.filter((p) => single === null || p.index === single).map((p) => (
               <PageSheet
                 key={pages[p.index].id}
                 rect={p}

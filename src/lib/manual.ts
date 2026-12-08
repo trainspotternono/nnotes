@@ -38,7 +38,7 @@ export const MANUAL: Block[] = [
   { p: '„Neu“ → „PDF importieren …“ legt aus einer PDF ein Notizbuch an; einzelne Seitenbereiche sind möglich. In einem offenen Notizbuch fügt das Mehr-Menü (⋯) → „PDF-Seiten einfügen …“ weitere PDF-Seiten ein. Tipp: PowerPoint-Folien als PDF exportieren.' },
 
   { h2: '3. Der Editor' },
-  { p: 'Titelleiste: Zurück zur Bibliothek, Seitenleiste ein/aus, Tabs, „Seite x von y“, Drehen, Lesezeichen, Exportieren, Vollbild (F11) und Kommentare.' },
+  { p: 'Titelleiste: Zurück zur Bibliothek, Seitenleiste ein/aus, Tabs, „Seite x von y“, Drehen, Lesezeichen, Exportieren, Vollbild (F11) und Kommentare. Im Editor zeigt das Vollbild nur die aktuelle Seite bildschirmfüllend und die verschiebbare Zeichenleiste. Blättern: Pfeile unten rechts, Pfeiltasten oder Bild↑/Bild↓ (auch Presenter). Beenden: F11, Esc oder der Knopf am Ende der Zeichenleiste.' },
   { p: 'Zweite Leiste: Rückgängig/Wiederholen, „Auswählen“, die 8 Schnellstifte, der Whiteboard-Stift (Dünn/Dick), Touch-Einstellungen, Zoom, „Seite hinzufügen“ und das Mehr-Menü (⋯) mit Scrollrichtung, „Gehe zu Seite“, PDF-Seiten einfügen, Export, Einstellungen und Seitenbefehlen.' },
   { p: 'Die schwebende Zeichenleiste enthält alle Werkzeuge mit ihren Einstellungen. Am Griff ⠿ lässt sie sich verschieben; oben/unten rastet sie waagerecht, links/rechts senkrecht ein. Doppelklick auf den Griff holt sie nach oben zurück.' },
 
@@ -115,7 +115,7 @@ export const MANUAL_EN: Block[] = [
   { p: '“New” → “Import PDF …” creates a notebook from a PDF; page ranges are possible. In an open notebook, the More menu (⋯) → “Insert PDF pages …” adds further PDF pages. Tip: export PowerPoint slides as PDF.' },
 
   { h2: '3. The editor' },
-  { p: 'Title bar: back to the library, page sidebar on/off, tabs, “Page x of y”, rotate, bookmark, export, full screen (F11) and comments.' },
+  { p: 'Title bar: back to the library, page sidebar on/off, tabs, “Page x of y”, rotate, bookmark, export, full screen (F11) and comments. In the editor, full screen shows only the current page filling the screen and the movable tool bar. Turn pages with the arrows at the bottom right, the arrow keys or Page Up/Page Down (presenters work too). Exit with F11, Esc or the button at the end of the tool bar.' },
   { p: 'Second bar: undo/redo, “Select”, the 8 quick pens, the whiteboard pen (Fine/Thick), touch settings, zoom, “Add page” and the More menu (⋯) with scroll direction, “Go to page”, insert PDF pages, export, settings and page commands.' },
   { p: 'The floating drawing bar holds all tools and their settings. Drag it by the ⠿ handle: at the top/bottom it docks horizontally, at the left/right vertically. Double-click the handle to bring it back to the top.' },
 

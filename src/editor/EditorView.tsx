@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpDown, Bookmark, ChevronsDownUp, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FilePlus2, FileText,
-  FileUp, Hash, Maximize, Settings, MessageSquare, MoreHorizontal, MousePointer2, PanelLeft, Presentation, Redo2, RotateCw, Signpost, Trash2, Undo2, ZoomIn, ZoomOut,
+  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpDown, Bookmark, ChevronLeft, ChevronRight, ChevronsDownUp, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FilePlus2, FileText,
+  FileUp, Hash, Maximize, Minimize2, Settings, MessageSquare, MoreHorizontal, MousePointer2, PanelLeft, Presentation, Redo2, RotateCw, Signpost, Trash2, Undo2, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import type { ImageObj, JumpMark, JumpTarget, MarkRef, NotebookMeta, Page, PaperTemplate, ShapeObj, TextObj } from '../../shared/types';
 import { Menu, PromptDialog, useMenu, useToast, type MenuItem } from '../components/ui';
@@ -206,6 +206,8 @@ export function EditorView({
 
   // ------------------------------------------------------------ Zuletzt angesehene Stelle merken
   const initialView = useMemo(() => loadView(meta.id), [meta.id]);
+  /** Im Vollbild gezeigte Seite; außerhalb folgt sie der aktuellen Seite */
+  const [slide, setSlide] = useState(initialView?.page ?? 0);
   const viewState = useRef<SavedView | null>(null);
   const viewTimer = useRef<number | undefined>(undefined);
   const flushView = useCallback(() => {
@@ -339,7 +341,21 @@ export function EditorView({
     setHist((h) => (h ? H.redo(h) : h));
   }, [clearTransient]);
 
-  const current = Math.min(view.currentPage, (pages?.length ?? 1) - 1);
+  const shownSlide = fullScreen ? Math.min(slide, (pages?.length ?? 1) - 1) : null;
+  const current = shownSlide ?? Math.min(view.currentPage, (pages?.length ?? 1) - 1);
+  useEffect(() => {
+    if (!fullScreen) setSlide(view.currentPage);
+  }, [fullScreen, view.currentPage]);
+  // Auswahl und offene Textfelder gehören zur verlassenen Folie
+  const showSlide = useCallback(
+    (i: number) => {
+      store.set({ selection: null, shapeEdit: null, textEdit: null, pendingComment: null, lasso: null });
+      setSlide(Math.max(0, i));
+    },
+    [store],
+  );
+  /** Kommentare im Vollbild nur, solange das Kommentar-Werkzeug aktiv ist */
+  const commentsVisible = !fullScreen || tools.tool === 'comment';
 
   const addPage = useCallback(
     (at: number) => {
@@ -886,6 +902,13 @@ export function EditorView({
           apply((p) => D.removeObject(p, se.pageIndex, se.id));
           store.set({ shapeEdit: null });
         }
+      } else if (fullScreen && e.key === 'Escape' && !s.selection && !s.shapeEdit && !s.pendingComment && !s.lasso && !document.querySelector('.popover, .menu')) {
+        e.preventDefault(); // nichts mehr aufzuheben → Vollbild beenden
+        void toggleFullScreen(false);
+      } else if (fullScreen && pages && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
+        e.preventDefault();
+        const next = current + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1);
+        if (next >= 0 && next < pages.length) showSlide(next);
       } else if (e.key === 'Escape') {
         store.set({ selection: null, shapeEdit: null, pendingComment: null, lasso: null });
       } else if (e.ctrlKey && (k === '+' || k === '=')) {
@@ -1015,14 +1038,14 @@ export function EditorView({
     pages && (
       <>
         {tools.dual.enabled && <DualDivider left={tools.dual.left} right={tools.dual.right} />}
-        <CommentPins
+        {commentsVisible && <CommentPins
           v={v}
           pages={pages}
           activeId={ui.activeThread?.id ?? null}
           pending={ui.pendingComment}
           showResolved={showResolved}
           onOpen={(pi, id) => store.set({ commentsOpen: true, activeThread: { pageIndex: pi, id }, pendingComment: null })}
-        />
+        />}
         {ui.textEdit && editedText && (
           <TextEditor
             key={editedText.id}
@@ -1099,7 +1122,7 @@ export function EditorView({
 
   return (
     <div
-      className={`editor${tools.touch.largeUi ? ' touch-large' : ''}`}
+      className={`editor${tools.touch.largeUi ? ' touch-large' : ''}${fullScreen ? ' presenting' : ''}`}
       data-testid="editor"
       data-finger-draws={tools.fingerDraws ? '1' : '0'}
       data-dual={tools.dual.enabled ? '1' : '0'}
@@ -1225,7 +1248,7 @@ export function EditorView({
       </div>
 
       <div className="editor-body">
-        {showThumbs && pages && (
+        {showThumbs && !fullScreen && pages && (
           <Thumbnails
             pages={pages}
             defaultSize={size}
@@ -1278,13 +1301,15 @@ export function EditorView({
                 />
               )}
               renderOverlay={renderOverlay}
+              single={shownSlide}
+              onSingle={showSlide}
               initialView={initialView}
               onViewState={onViewState}
             />
           ) : (
             <div className="stage stage-loading" />
           )}
-          {tools.tool === 'sticky' && pages && (
+          {tools.tool === 'sticky' && !fullScreen && pages && (
             <StickyTemplates
               templates={stickyTemplates}
               onDrop={dropTemplate}
@@ -1324,9 +1349,24 @@ export function EditorView({
               }}
             />
             <DualChips tools={tools} setTools={setTools} />
+            {fullScreen && (
+              <button className="icon-btn" onClick={() => void toggleFullScreen(false)} title={t('Vollbild beenden (F11)')} data-testid="slide-exit">
+                <Minimize2 size={17} strokeWidth={1.8} />
+              </button>
+            )}
           </ToolDock>
+          {fullScreen && pages && (
+            <div className="slide-nav" data-testid="slide-nav">
+              <button onClick={() => showSlide(current - 1)} disabled={current <= 0} title={t('Vorherige Seite')} aria-label={t('Vorherige Seite')} data-testid="slide-prev">
+                <ChevronLeft size={24} strokeWidth={1.8} />
+              </button>
+              <button onClick={() => showSlide(current + 1)} disabled={current >= pages.length - 1} title={t('Nächste Seite')} aria-label={t('Nächste Seite')} data-testid="slide-next">
+                <ChevronRight size={24} strokeWidth={1.8} />
+              </button>
+            </div>
+          )}
         </div>
-        {ui.commentsOpen && pages && (
+        {ui.commentsOpen && commentsVisible && pages && (
           <CommentsPanel
             pages={pages}
             active={ui.activeThread}
