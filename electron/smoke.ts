@@ -403,7 +403,7 @@ const pdfPixel = (c: Ctx, page: number) =>
   );
 
 const pdf: Scenario = async (c) => {
-  const file = path.join(c.outDir, 'pNotes-Testdokument.pdf');
+  const file = path.join(c.outDir, 'nNotes-Testdokument.pdf');
   fs.writeFileSync(file, makeTestPdf(3));
   await waitFor(c, '[data-testid=library]');
 
@@ -451,7 +451,7 @@ const pdf: Scenario = async (c) => {
   await waitFor(c, '[data-testid=library]');
   await sleep(600);
   const lib = readJsonFile<{ notebooks: { id: string; title: string; coverPdf?: { asset: string } }[] }>(path.join(c.dataDir, 'library.json'));
-  const nb = lib?.notebooks.find((n) => n.title === 'pNotes-Testdokument');
+  const nb = lib?.notebooks.find((n) => n.title === 'nNotes-Testdokument');
   assert(nb?.coverPdf?.asset, 'Notizbuch mit PDF-Cover in library.json');
   const content = readJsonFile<{ pages: { pdf?: { asset: string; page: number }; size?: { w: number }; strokes: unknown[] }[] }>(path.join(c.dataDir, 'notebooks', `${nb.id}.json`));
   assert(content?.pages.map((p) => p.pdf?.page).join(',') === '1,3,1,2,3', `Seitenreihenfolge ${content?.pages.map((p) => p.pdf?.page).join(',')}`);
@@ -623,7 +623,7 @@ const sso: Scenario = async (c) => {
     const cfg = readJsonFile<{ username: string; loginName?: string; authMethod?: string; passwordEnc?: string }>(path.join(path.dirname(c.dataDir), 'sync-config.json'));
     assert(cfg?.authMethod === 'sso' && cfg.username === 'u-7f3a' && cfg.loginName === 'anna@example.com', `sync-config.json (${JSON.stringify({ ...cfg, passwordEnc: cfg?.passwordEnc ? '…' : null })})`);
     assert(cfg.passwordEnc && !cfg.passwordEnc.includes('ssoAp'), 'App-Passwort verschlüsselt gespeichert');
-    assert([...server.files.keys()].some((k) => k.startsWith('/pNotes-Sync/notebooks/')), 'Notizbuch auf den Server hochgeladen');
+    assert([...server.files.keys()].some((k) => k.startsWith('/nNotes-Sync/notebooks/')), 'Notizbuch auf den Server hochgeladen');
     c.steps.push(`SSO: als u-7f3a (Login anna@example.com) verbunden, ${[...server.files.keys()].filter((k) => k.includes('/notebooks/')).length} Notizbuch hochgeladen`);
 
     await click(c, '[data-testid=sync-indicator]');
@@ -866,7 +866,7 @@ const features: Scenario = async (c) => {
   const pngs = fs.readdirSync(exportDir).filter((f) => f.endsWith('.png'));
   assert(pngs.length === 2, `2 PNG-Seiten exportiert (${pngs.join(', ')})`);
   await doExport('noahpalle');
-  const docFile = path.join(exportDir, 'Funktionstest.pnotes');
+  const docFile = path.join(exportDir, 'Funktionstest.nnotes');
   const docBytes = fs.readFileSync(docFile);
   assert(docBytes.subarray(0, 2).toString('latin1') === 'PK' && docBytes.subarray(30, 38).toString('latin1') === 'mimetype', `.noahpalle-Container (${docBytes.length} Bytes)`);
   c.steps.push(`Export: PDF ${Math.round(pdfOut.length / 1024)} KB, ${pngs.length} PNG, .noahpalle ${Math.round(docBytes.length / 1024)} KB → ${exportDir}`);
@@ -1155,7 +1155,7 @@ const i18nScenario: Scenario = async (c) => {
   const multi = layout.items.filter((i) => i.lines > 1);
   assert(multi.length === 0, `alle Einträge einzeilig (${multi.map((i) => i.label).join(', ')})`);
   for (let i = 1; i < layout.items.length; i++) assert(layout.items[i].top >= layout.items[i - 1].bottom - 0.5, `keine Überlappung: „${layout.items[i - 1].label}“ / „${layout.items[i].label}“`);
-  for (const lbl of ['PDF-Seiten einfügen …', 'Exportieren (PDF, PNG, .pnotes) …', 'Kopierte Seite danach einfügen', 'Seite drehen (90° im Uhrzeigersinn)']) {
+  for (const lbl of ['PDF-Seiten einfügen …', 'Exportieren (PDF, PNG, .nnotes) …', 'Kopierte Seite danach einfügen', 'Seite drehen (90° im Uhrzeigersinn)']) {
     assert(layout.items.some((i) => i.label === lbl), `Menüeintrag „${lbl}“ vorhanden`);
   }
   c.steps.push(`Drei-Punkte-Menü: ${Math.round(layout.width)} px breit, ${layout.items.length} Einträge, alle einzeilig, ohne Überlappung`);
@@ -1187,6 +1187,44 @@ const glideScenario: Scenario = async (c) => {
     if (holdBeforeRelease) await sleep(holdBeforeRelease);
     await touch(c, 'touchEnd', 0, 0);
   };
+
+  // 0) Handschrift klebt beim Scrollen am Papier: gleiche Verschiebung schon VOR dem Neuzeichnen (gleicher Scrollbereich)
+  await toTop();
+  await key(c, 'p');
+  await drag(c, [[560, 380], [600, 420], [660, 380], [720, 430]]);
+  await sleep(500);
+  const glued = await js<{ steps: number; maxShift: number; drift: number; redraws: number }>(
+    c,
+    `(async () => {
+      const el = document.querySelector('[data-testid=stage]');
+      const ink = document.querySelector('[data-testid=ink]');
+      const page = document.querySelector('[data-page="0"]');
+      const dpr = window.devicePixelRatio || 1;
+      // oberste Tintenzeile relativ zur Seite (px)
+      const inkTop = () => {
+        const d = ink.getContext('2d').getImageData(0, 0, ink.width, ink.height).data;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 60) return Math.floor((i >> 2) / ink.width) / dpr + ink.getBoundingClientRect().top - page.getBoundingClientRect().top;
+        return NaN;
+      };
+      const ref = inkTop();
+      let maxShift = 0, drift = 0, redraws = 0, last = ink.style.top;
+      const deltas = [7, 13, 41, 90, 33, 120, 200, -55, -280, 61, 99, -200, 37];
+      for (const dy of deltas) {
+        const a = [page.getBoundingClientRect().top, ink.getBoundingClientRect().top];
+        el.scrollTop += dy;
+        const b = [page.getBoundingClientRect().top, ink.getBoundingClientRect().top];
+        maxShift = Math.max(maxShift, Math.abs(b[0] - a[0] - (b[1] - a[1])));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30))));
+        if (ink.style.top !== last) { redraws++; last = ink.style.top; }
+        drift = Math.max(drift, Math.abs(inkTop() - ref));
+      }
+      return { steps: deltas.length, maxShift, drift: Number.isNaN(ref) ? 999 : drift, redraws };
+    })()`,
+  );
+  assert(glued.maxShift < 0.01 && glued.drift < 0.6 && glued.redraws > 0, `Handschrift bewegt sich exakt mit dem Papier (${JSON.stringify(glued)})`);
+  c.steps.push(`Scrollen: Handschrift und Papier bewegen sich gemeinsam (${JSON.stringify(glued)})`);
+  await key(c, 'z', ['control']); // Teststrich entfernen
+  await sleep(300);
 
   // 1) Schneller Wisch: läuft nach dem Loslassen weiter …
   await toTop();
@@ -1321,7 +1359,7 @@ const clearPageScenario: Scenario = async (c) => {
   await click(c, '[data-testid=ctx-page-clear]');
   await waitFor(c, '[data-testid=clear-page-dialog]');
   const counts = await js<string[]>(c, `[...document.querySelectorAll('.clear-count')].map((e) => e.textContent)`);
-  assert(counts.join(',') === '1,0,0,1,1,1', `Anzahlen im Dialog: ${counts.join(',')}`);
+  assert(counts.join(',') === '1,0,0,1,1,1,0', `Anzahlen im Dialog: ${counts.join(',')}`);
   assert((await js<string>(c, `document.querySelector('[data-testid=clear-page-confirm]').textContent`)).includes('4'), 'Standard: alle 4 Elemente');
   await screenshot(c, 'clear-page-dialog');
   await click(c, '[data-testid=clear-ink]');
@@ -1353,29 +1391,29 @@ const clearPageScenario: Scenario = async (c) => {
   c.steps.push('Seite leeren (alles): Strich, Haftnotiz, Bild und Kommentar entfernt; Rückgängig funktioniert');
 };
 
-/** pNotes-Branding + Color Kit in Hell und Dunkel (berechnete CSS-Werte im echten Fenster). */
+/** nNotes-Branding + Color Kit in Hell und Dunkel (berechnete CSS-Werte im echten Fenster). */
 const brandScenario: Scenario = async (c) => {
   await waitFor(c, '[data-testid=library]');
-  assert(c.win.getTitle() === 'pNotes', `Fenstertitel „${c.win.getTitle()}“`);
-  assert((await js<string>(c, `document.querySelector('.sidebar-brand').textContent.trim()`)) === 'pNotes', 'Seitenleiste zeigt „pNotes“');
+  assert(c.win.getTitle() === 'nNotes', `Fenstertitel „${c.win.getTitle()}“`);
+  assert((await js<string>(c, `document.querySelector('.sidebar-brand').textContent.trim()`)) === 'nNotes', 'Seitenleiste zeigt „nNotes“');
   const css = (v: string) => js<string>(c, `getComputedStyle(document.documentElement).getPropertyValue('${v}').trim().toLowerCase()`);
   const bg = (sel: string) => js<string>(c, `getComputedStyle(document.querySelector('${sel}')).backgroundColor`);
   await click(c, '[data-testid=theme-light]');
   assert((await css('--accent')) === '#d92632', `Hell: Akzent Crimson (${await css('--accent')})`);
   assert((await css('--accent-hover')) === '#a81b25', 'Hell: Hover Crimson Dark');
   assert((await bg('.sidebar')) === 'rgb(225, 228, 232)', `Hell: Sidebar Slate 200 (${await bg('.sidebar')})`);
-  await screenshot(c, 'pnotes-library-light');
+  await screenshot(c, 'nnotes-library-light');
   await click(c, '[data-testid=theme-dark]');
   await sleep(100);
   assert((await css('--accent')) === '#d92632', 'Dunkel: Akzent Crimson');
   assert((await bg('.sidebar')) === 'rgb(31, 36, 42)', `Dunkel: Sidebar Slate 800 (${await bg('.sidebar')})`);
   assert((await css('--bg-base')) === '#12161a', 'Dunkel: App-Hintergrund Slate 900');
   assert((await css('--bg-layer')) === '#32383f', 'Dunkel: Karten Slate 700');
-  await screenshot(c, 'pnotes-library-dark');
+  await screenshot(c, 'nnotes-library-dark');
   await createNotebook(c, 'Farbtest', 'ruled', false);
   await waitFor(c, '[data-page="0"]');
   await sleep(500);
-  await screenshot(c, 'pnotes-editor-dark');
+  await screenshot(c, 'nnotes-editor-dark');
   await click(c, '[data-testid=editor-back]');
   await waitFor(c, '[data-testid=library]');
   await click(c, '[data-testid=theme-light]');
@@ -1385,7 +1423,7 @@ const brandScenario: Scenario = async (c) => {
     `[...document.querySelectorAll('body *')].filter((e) => { const s = getComputedStyle(e); return s.backgroundColor === 'rgb(255, 255, 255)' || s.color === 'rgb(255, 255, 255)'; }).map((e) => e.className || e.tagName).slice(0, 5)`,
   );
   assert(whites.length === 0, `kein #FFFFFF in der Oberfläche (${whites.join(', ')})`);
-  c.steps.push('pNotes: Titel, Branding und Color Kit (Hell/Dunkel) geprüft, kein Weiß in der Oberfläche');
+  c.steps.push('nNotes: Titel, Branding und Color Kit (Hell/Dunkel) geprüft, kein Weiß in der Oberfläche');
 };
 
 /** Nicht ganz geschlossener Kreis/Ellipse wird vervollständigt; Halbkreis bleibt Freihand. */
@@ -1817,6 +1855,37 @@ const gruppenScenario: Scenario = async (c) => {
   await screenshot(c, 'notiz-groesse-deckkraft');
   c.steps.push(`Haftnotiz: per Griff auf ${Math.round(note.w)} × ${Math.round(note.h)} pt vergrößert, Deckkraft 40 %`);
 
+  // ---- Handschrift auf der Notiz bleibt beim Skalieren mit „Auswählen“ gleich groß
+  type Note = Obj & { cx: number; cy: number; size: number; ink?: { width: number; points: number[] }[] };
+  const inkNote = () => objs().find((o) => o.sticky) as Note;
+  const toScreen = (x: number, y: number): [number, number] => [Math.round(r.x + x * zoomNow), Math.round(r.y + y * zoomNow)];
+  const n0 = inkNote();
+  const [ix, iy] = toScreen(n0.cx - n0.w / 4, n0.cy);
+  await click(c, '[data-testid=pen-preset-0]');
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.tool === 'pen'`, 'Stift gewählt');
+  await drag(c, [[ix, iy], [ix + 15, iy + 12], [ix + 30, iy - 6], [ix + 45, iy + 10]]);
+  await sleep(900);
+  const before = inkNote();
+  assert(before.ink?.length === 1, 'Strich gehört zur Notiz');
+  await key(c, 'v');
+  const [mx, my] = toScreen(before.cx, before.cy);
+  c.wc.sendInputEvent({ type: 'mouseDown', x: mx, y: my, button: 'left', clickCount: 1 });
+  c.wc.sendInputEvent({ type: 'mouseUp', x: mx, y: my, button: 'left', clickCount: 1 });
+  await sleep(500);
+  const corner = toScreen(before.cx + before.w / 2, before.cy + before.h / 2);
+  await drag(c, [corner, [corner[0] - 20, corner[1] - 18], [corner[0] - 45, corner[1] - 40]]);
+  await sleep(900);
+  const after = inkNote();
+  assert(after.w < before.w - 15, `Notiz skaliert (${Math.round(before.w)} → ${Math.round(after.w)} pt)`);
+  const fromCorner = (o: Note) => o.ink![0].points.map((v, i) => (i % 3 === 0 ? v + o.w / 2 : i % 3 === 1 ? v + o.h / 2 : v));
+  const b = fromCorner(before);
+  assert(after.ink![0].width === before.ink![0].width && fromCorner(after).every((v, i) => Math.abs(v - b[i]) < 0.01), 'Handschrift unverändert groß und an derselben Stelle');
+  await screenshot(c, 'notiz-skaliert-handschrift');
+  c.steps.push(`Haftnotiz skaliert (${Math.round(before.w)} → ${Math.round(after.w)} pt): Handschrift bleibt gleich groß`);
+  await key(c, 'Escape');
+  await key(c, 'n');
+  await waitFor(c, '[data-testid=sticky-templates]');
+
   // ---- Vorlagenfarbe ändern
   await js(c, `document.querySelector('[data-sticky-template=todo]').parentElement.querySelector('[data-testid=sticky-template-color]').click()`);
   await waitFor(c, '[data-testid=sticky-template-color-popover]');
@@ -2042,14 +2111,14 @@ const farbenScenario: Scenario = async (c) => {
 
 /** Bedienungsanleitung: beim ersten Start als Favorit in der Bibliothek, bleibt bis zum Löschen, kommt danach nicht wieder. */
 const anleitungScenario: Scenario = async (c) => {
-  const titleSel = `[...document.querySelectorAll('[data-testid=item-notebook]')].filter((e) => e.textContent.includes('Bedienungsanleitung pNotes'))`;
+  const titleSel = `[...document.querySelectorAll('[data-testid=item-notebook]')].filter((e) => e.textContent.includes('Bedienungsanleitung nNotes'))`;
   await js(c, `localStorage.setItem('pw.manualTest', 'on'); localStorage.removeItem('pw.manualSeeded')`);
   try {
     await reload(c);
     await waitFor(c, '[data-testid=library]');
     await waitUntil(c, `${titleSel}.length === 1`, 'Anleitung beim ersten Start in der Bibliothek', 10000);
     type Lib = { notebooks: { id: string; title: string; favorite: boolean; pageCount: number }[] };
-    const findManual = () => readJsonFile<Lib>(path.join(c.dataDir, 'library.json'))?.notebooks.find((n) => n.title === 'Bedienungsanleitung pNotes');
+    const findManual = () => readJsonFile<Lib>(path.join(c.dataDir, 'library.json'))?.notebooks.find((n) => n.title === 'Bedienungsanleitung nNotes');
     for (let i = 0; i < 50 && !findManual(); i++) await sleep(100); // Bibliothek wird verzögert gespeichert
     const m = findManual()!;
     assert(m, 'Anleitung in library.json gespeichert');
@@ -2086,7 +2155,7 @@ const anleitungScenario: Scenario = async (c) => {
 
 /** User Guide: englische Oberfläche → englische Anleitung. */
 const guideScenario: Scenario = async (c) => {
-  const sel = `[...document.querySelectorAll('[data-testid=item-notebook]')].filter((e) => e.textContent.includes('pNotes User Guide'))`;
+  const sel = `[...document.querySelectorAll('[data-testid=item-notebook]')].filter((e) => e.textContent.includes('nNotes User Guide'))`;
   await js(c, `localStorage.setItem('pw.lang', 'en'); localStorage.setItem('pw.manualTest', 'on'); localStorage.removeItem('pw.manualSeeded')`);
   try {
     // Eine Anleitung aus früheren Szenarien (auch im Papierkorb) gilt als vorhanden → für diesen Test endgültig entfernen
@@ -2156,7 +2225,144 @@ const sicherheitScenario: Scenario = async (c) => {
   assert(r.clipboardWrite === 'granted', `Zwischenablage (Schreiben) erlaubt (${r.clipboardWrite})`);
 };
 
-const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario, vollbild: vollbildScenario, whiteboard: whiteboardScenario, farben: farbenScenario, anleitung: anleitungScenario, guide: guideScenario, sicherheit: sicherheitScenario };
+/** Sprungmarken: anlegen (Name, Farbe), verknüpfen, springen im Dokument und in ein nicht geöffnetes, verwalten. */
+const sprungmarkenScenario: Scenario = async (c) => {
+  await js(c, `['pw.tools.v3', 'pw.tabs', 'pw.clearCats'].forEach((k) => localStorage.removeItem(k))`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  type Mark = { id: string; name: string; color: string; x: number; y: number; target?: { markId: string; notebookId: string } };
+  type Lib = { notebooks: { id: string; title: string; marks?: { name: string; page: number }[] }[] };
+  const lib = () => readJsonFile<Lib>(path.join(c.dataDir, 'library.json'))!;
+  const nb = (title: string) => lib().notebooks.find((n) => n.title === title)!;
+  const marks = (title: string) => readJsonFile<{ pages: { marks?: Mark[] }[] }>(path.join(c.dataDir, 'notebooks', `${nb(title).id}.json`))!.pages.flatMap((p) => p.marks ?? []);
+  const sel = (name: string) => `[data-testid=jump-mark][data-mark-name=${JSON.stringify(name)}]`;
+  const editorShows = (title: string) => waitUntil(c, `document.querySelector('[data-testid=editor]') && document.querySelector('.editor-nav').textContent.includes(${JSON.stringify(title)}) && Number(document.querySelector('[data-testid=editor]').dataset.pages) > 0`, `Editor zeigt ${title}`);
+  const visible = (name: string) =>
+    waitUntil(
+      c,
+      `(() => { const m = document.querySelector(${JSON.stringify(sel(name))}); if (!m) return false; const r = m.getBoundingClientRect(), s = document.querySelector('[data-testid=stage]').getBoundingClientRect(); return r.top >= s.top && r.bottom <= s.bottom; })()`,
+      `„${name}“ ist im Bild`,
+    );
+  const tap = async (x: number, y: number) => {
+    c.wc.sendInputEvent({ type: 'mouseMove', x, y });
+    c.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+    c.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    await sleep(120);
+  };
+  const tapMark = async (name: string) => {
+    const [x, y] = await js<[number, number]>(c, `(() => { const r = document.querySelector(${JSON.stringify(sel(name))}).getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; })()`);
+    await tap(x, y);
+  };
+  const place = async (x: number, y: number, name: string, target?: string) => {
+    await key(c, 'j');
+    await tap(x, y);
+    await waitFor(c, '[data-testid=mark-dialog]');
+    await setInput(c, '[data-testid=mark-name]', name);
+    if (target) await click(c, `[data-testid=mark-option][data-mark-name=${JSON.stringify(target)}]`);
+  };
+
+  // ---- Dokument A: Marke auf Seite 1 (Farbe aus den 6 Vorschlägen), zweite auf Seite 3 mit Ziel + Rücksprung
+  await createNotebook(c, 'Verweis A', 'ruled', false);
+  await waitFor(c, '[data-page="0"]');
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=tool-sticky]').nextElementSibling === document.querySelector('[data-testid=tool-mark]')`), 'Sprungmarke steht direkt neben der Haftnotiz');
+  await sleep(300);
+  await click(c, '[data-testid=tool-mark]');
+  assert((await count(c, '[data-testid^=mark-color-]')) === 7, '6 Vorschlagsfarben + eigene Farbe');
+  await place(620, 420, 'Anfang');
+  await click(c, '[data-testid=mark-dialog-color-15803D]');
+  await screenshot(c, 'sprungmarke-dialog');
+  await click(c, '[data-testid=mark-save]');
+  await waitFor(c, sel('Anfang'));
+  for (let i = 0; i < 2; i++) await click(c, '[data-testid=toolbar-add-page]');
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.pages === '3'`, '3 Seiten');
+  await sleep(700);
+  await place(640, 400, 'Details', 'Anfang');
+  await js(c, `(() => { const el = document.querySelector('[data-testid=mark-dialog-color-custom]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '#12ab9c'); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await click(c, '[data-testid=mark-save]');
+  await waitFor(c, sel('Details'));
+  await sleep(1000);
+  let m = marks('Verweis A');
+  const start = m.find((x) => x.name === 'Anfang')!;
+  const details = m.find((x) => x.name === 'Details')!;
+  assert(start.color === '#15803D' && details.color === '#12AB9C', `Farben gespeichert (${start.color}, ${details.color})`);
+  assert(details.target?.markId === start.id && start.target?.markId === details.id, 'Verknüpfung in beide Richtungen');
+  c.steps.push('Sprungmarken mit Name, Vorschlags- und eigener Farbe angelegt, beidseitig verknüpft');
+
+  // ---- Springen im selben Dokument (mit dem Stift-Werkzeug), es entsteht dabei kein Strich
+  await key(c, 'p');
+  await tapMark('Details');
+  await visible('Anfang');
+  await sleep(700);
+  await screenshot(c, 'sprungmarke-seite');
+  await tapMark('Anfang');
+  await visible('Details');
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=editor]').dataset.strokes === '0'`), 'Antippen einer Marke zeichnet nicht');
+  c.steps.push('Sprung innerhalb des Dokuments hin und zurück');
+
+  // ---- Verschieben per Ziehen im Werkzeug
+  await key(c, 'j');
+  await sleep(600);
+  const from = await js<[number, number]>(c, `(() => { const r = document.querySelector(${JSON.stringify(sel('Details'))}).getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; })()`);
+  await drag(c, [from, [from[0] + 20, from[1] + 15], [from[0] + 60, from[1] + 40]]);
+  await sleep(1000);
+  m = marks('Verweis A');
+  assert(m.find((x) => x.name === 'Details')!.x > details.x + 20 && (await count(c, '[data-testid=mark-dialog]')) === 0, 'Marke verschoben, ohne den Dialog zu öffnen');
+
+  // ---- Dokument A schließen; B verweist auf A (nicht geöffnet) → Klick öffnet A an der Marke
+  await place(420, 620, 'Extern');
+  await click(c, '[data-testid=mark-save]');
+  await sleep(1000);
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+  await js(c, `localStorage.removeItem('pw.tabs')`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  await createNotebook(c, 'Verweis B', 'blank', false);
+  await waitFor(c, '[data-page="0"]');
+  await sleep(300);
+  await place(620, 420, 'Quelle', 'Extern');
+  await screenshot(c, 'sprungmarke-ziel-anderes-dokument');
+  await click(c, '[data-testid=mark-save]');
+  await waitFor(c, sel('Quelle'));
+  await sleep(1200);
+  assert(marks('Verweis A').find((x) => x.name === 'Extern')!.target?.markId === marks('Verweis B')[0].id, 'Rücksprung im nicht geöffneten Dokument eingetragen');
+  await key(c, 'v');
+  await tapMark('Quelle');
+  await editorShows('Verweis A');
+  await visible('Extern');
+  await sleep(300);
+  await screenshot(c, 'sprungmarke-angekommen');
+  await js(c, `[...document.querySelectorAll('.toast-action')].pop().click()`); // „Zurück“
+  await waitFor(c, sel('Quelle'));
+  await visible('Quelle');
+  c.steps.push('Sprung öffnet ein nicht geöffnetes Dokument an der Marke; „Zurück“ führt wieder zur Quelle');
+
+  // ---- Verwalten: alle Marken der Bibliothek, umbenennen/löschen auch im anderen Dokument
+  await click(c, '[data-testid=tool-mark]');
+  await click(c, '[data-testid=manage-marks]');
+  await waitFor(c, '[data-testid=mark-manager]');
+  assert((await count(c, '[data-testid=mark-row]')) === 4, 'Übersicht zeigt alle 4 Marken beider Dokumente');
+  await screenshot(c, 'sprungmarken-verwalten');
+  const row = (name: string, btn: string) => `[data-testid=mark-row][data-mark-name=${JSON.stringify(name)}] [data-testid=mark-row-${btn}]`;
+  await click(c, row('Details', 'edit'));
+  await setInput(c, '[data-testid=mark-name]', 'Details neu');
+  await click(c, '[data-testid=mark-save]');
+  await waitFor(c, row('Details neu', 'delete'));
+  await click(c, row('Anfang', 'delete'));
+  await waitUntil(c, `document.querySelectorAll('[data-testid=mark-row]').length === 3`, 'Marke im anderen Dokument gelöscht');
+  assert(marks('Verweis A').map((x) => x.name).sort().join() === 'Details neu,Extern', `Datei des anderen Dokuments geändert (${marks('Verweis A').map((x) => x.name)})`);
+  await js(c, `[...document.querySelectorAll('.toast-action')].pop().click()`); // Rückgängig
+  await waitUntil(c, `document.querySelectorAll('[data-testid=mark-row]').length === 4`, 'Löschen rückgängig');
+  await setInput(c, '[data-testid=mark-manager-search]', 'quel');
+  assert((await count(c, '[data-testid=mark-row]')) === 1, 'Suche in der Übersicht');
+  await setInput(c, '[data-testid=mark-manager-search]', '');
+  await click(c, row('Details neu', 'go'));
+  await editorShows('Verweis A');
+  await visible('Details neu');
+  c.steps.push('Übersicht: suchen, umbenennen, löschen + rückgängig in nicht geöffnetem Dokument, anspringen');
+};
+
+const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario, sprungmarken: sprungmarkenScenario, vollbild: vollbildScenario, whiteboard: whiteboardScenario, farben: farbenScenario, anleitung: anleitungScenario, guide: guideScenario, sicherheit: sicherheitScenario };
 /** Nur auf Anforderung (--smoke=scrollperf), nicht im Gesamtlauf */
 const extraScenarios: Record<string, Scenario> = { scrollperf: scrollPerfScenario };
 
@@ -2209,7 +2415,7 @@ export async function runSmoke(win: BrowserWindow, scenario: string, dataDir: st
   const ok = results.every((r) => r.ok) && errors.length === 0;
   const report = { ok, results, consoleErrors: errors, steps: c.steps, dataDir };
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
-  console.log(`\n=== pNotes Smoke-Test: ${ok ? 'OK' : 'FEHLER'} ===`);
+  console.log(`\n=== nNotes Smoke-Test: ${ok ? 'OK' : 'FEHLER'} ===`);
   for (const r of results) console.log(`${r.ok ? '✔' : '✘'} ${r.name}${r.error ? ` — ${r.error}` : ''}`);
   for (const s of c.steps) console.log(`  · ${s}`);
   if (errors.length) console.log(`Konsolenfehler:\n  ${errors.join('\n  ')}`);

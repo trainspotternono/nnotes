@@ -34,7 +34,7 @@ export class FolderStore implements RemoteStore {
     readonly root: string,
   ) {}
 
-  /** Engine-Pfad „/pNotes-Sync/notebooks/x.json“ → absoluter Pfad unterhalb der Wurzel (kein Ausbruch per „..“). */
+  /** Engine-Pfad „/nNotes-Sync/notebooks/x.json“ → absoluter Pfad unterhalb der Wurzel (kein Ausbruch per „..“). */
   private abs(p: string): string {
     const parts = p.split('/').filter(Boolean);
     if (parts.some((x) => x === '..' || x.includes('\\') || x.includes(':'))) throw new WebDavError(400, `Ungültiger Pfad: ${p}`);

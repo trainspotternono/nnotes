@@ -25,7 +25,7 @@ const tmp = (p: string) => {
 
 function device(at = 'in Google Drive', now: () => number = Date.now) {
   const store = new Storage(tmp('pn-dev-'));
-  return { store, engine: () => new SyncEngine(new FolderStore(cloud), store, '/pNotes-Sync', 'folder-target', now, at) };
+  return { store, engine: () => new SyncEngine(new FolderStore(cloud), store, '/nNotes-Sync', 'folder-target', now, at) };
 }
 
 const meta = (id: string, title: string): NotebookMeta => ({
@@ -54,23 +54,23 @@ afterEach(() => {
 describe('FolderStore (WebDAV-gleiche Semantik auf dem Dateisystem)', () => {
   it('legt Ordner an, schreibt atomar, liefert ETags und prüft Bedingungen (412)', async () => {
     const s = new FolderStore(cloud);
-    await s.ensureDir('/pNotes-Sync/notebooks');
-    expect(fs.statSync(path.join(cloud, 'pNotes-Sync', 'notebooks')).isDirectory()).toBe(true);
-    const e1 = await s.put('/pNotes-Sync/notebooks/a.json', '{"v":1}', { ifNoneMatch: true });
+    await s.ensureDir('/nNotes-Sync/notebooks');
+    expect(fs.statSync(path.join(cloud, 'nNotes-Sync', 'notebooks')).isDirectory()).toBe(true);
+    const e1 = await s.put('/nNotes-Sync/notebooks/a.json', '{"v":1}', { ifNoneMatch: true });
     expect(e1).toMatch(/^"\d+-\d+"$/);
-    await expect(s.put('/pNotes-Sync/notebooks/a.json', '{"v":2}', { ifNoneMatch: true })).rejects.toMatchObject({ status: 412 });
-    await expect(s.put('/pNotes-Sync/notebooks/a.json', '{"v":2}', { ifMatch: '"0-0"' })).rejects.toMatchObject({ status: 412 });
-    const e2 = await s.put('/pNotes-Sync/notebooks/a.json', '{"v":22}', { ifMatch: e1 });
+    await expect(s.put('/nNotes-Sync/notebooks/a.json', '{"v":2}', { ifNoneMatch: true })).rejects.toMatchObject({ status: 412 });
+    await expect(s.put('/nNotes-Sync/notebooks/a.json', '{"v":2}', { ifMatch: '"0-0"' })).rejects.toMatchObject({ status: 412 });
+    const e2 = await s.put('/nNotes-Sync/notebooks/a.json', '{"v":22}', { ifMatch: e1 });
     expect(e2).not.toBe(e1);
-    expect((await s.get('/pNotes-Sync/notebooks/a.json')).text).toBe('{"v":22}');
+    expect((await s.get('/nNotes-Sync/notebooks/a.json')).text).toBe('{"v":22}');
     // keine .tmp-Reste, Konfliktkopien der Cloud-App und versteckte Dateien werden nicht gelistet
-    fs.writeFileSync(path.join(cloud, 'pNotes-Sync', 'notebooks', '.tmp.drivedownload'), 'x');
-    fs.writeFileSync(path.join(cloud, 'pNotes-Sync', 'notebooks', 'desktop.ini'), 'x');
-    expect((await s.list('/pNotes-Sync/notebooks')).map((e) => e.name)).toEqual(['a.json']);
-    await expect(s.delete('/pNotes-Sync/notebooks/a.json', '"1-1"')).rejects.toMatchObject({ status: 412 });
-    await s.delete('/pNotes-Sync/notebooks/a.json', e2);
-    expect(await s.stat('/pNotes-Sync/notebooks/a.json')).toBeNull();
-    expect(await s.list('/pNotes-Sync/fehlt')).toEqual([]);
+    fs.writeFileSync(path.join(cloud, 'nNotes-Sync', 'notebooks', '.tmp.drivedownload'), 'x');
+    fs.writeFileSync(path.join(cloud, 'nNotes-Sync', 'notebooks', 'desktop.ini'), 'x');
+    expect((await s.list('/nNotes-Sync/notebooks')).map((e) => e.name)).toEqual(['a.json']);
+    await expect(s.delete('/nNotes-Sync/notebooks/a.json', '"1-1"')).rejects.toMatchObject({ status: 412 });
+    await s.delete('/nNotes-Sync/notebooks/a.json', e2);
+    expect(await s.stat('/nNotes-Sync/notebooks/a.json')).toBeNull();
+    expect(await s.list('/nNotes-Sync/fehlt')).toEqual([]);
   });
 
   it('kein Ausbruch aus dem Sync-Ordner über „..“', async () => {
@@ -80,18 +80,18 @@ describe('FolderStore (WebDAV-gleiche Semantik auf dem Dateisystem)', () => {
 
   it('Ordner nicht erreichbar (Laufwerk getrennt, Google Drive nicht gestartet) → offline statt Fehler', async () => {
     const s = new FolderStore(path.join(cloud, 'gibt-es-nicht'));
-    await expect(s.ensureDir('/pNotes-Sync')).rejects.toBeInstanceOf(NetworkError);
+    await expect(s.ensureDir('/nNotes-Sync')).rejects.toBeInstanceOf(NetworkError);
     const A = device();
     await seed(A.store, { version: 1, folders: [], notebooks: [meta('n1', 'Mathe')] }, [content('n1', 'x')]);
-    const r = await new SyncEngine(s, A.store, '/pNotes-Sync', 't').run();
+    const r = await new SyncEngine(s, A.store, '/nNotes-Sync', 't').run();
     expect(r.ok).toBe(false);
     expect(r.offline).toBe(true);
   });
 
   it('„Ordner prüfen“', async () => {
-    expect((await testFolder(cloud, '/pNotes-Sync')).ok).toBe(true);
-    expect((await testFolder(path.join(cloud, 'nein'), '/pNotes-Sync')).ok).toBe(false);
-    expect((await testFolder('', '/pNotes-Sync')).ok).toBe(false);
+    expect((await testFolder(cloud, '/nNotes-Sync')).ok).toBe(true);
+    expect((await testFolder(path.join(cloud, 'nein'), '/nNotes-Sync')).ok).toBe(false);
+    expect((await testFolder('', '/nNotes-Sync')).ok).toBe(false);
   });
 });
 
@@ -106,8 +106,8 @@ describe('Sync über einen gemeinsamen Ordner (Google Drive / iCloud)', () => {
 
     const ra = await A.engine().run();
     expect(ra.ok).toBe(true);
-    expect(fs.existsSync(path.join(cloud, 'pNotes-Sync', 'notebooks', 'n1.json'))).toBe(true);
-    expect(fs.existsSync(path.join(cloud, 'pNotes-Sync', 'assets', `${id}.pdf`))).toBe(true);
+    expect(fs.existsSync(path.join(cloud, 'nNotes-Sync', 'notebooks', 'n1.json'))).toBe(true);
+    expect(fs.existsSync(path.join(cloud, 'nNotes-Sync', 'assets', `${id}.pdf`))).toBe(true);
 
     const rb = await B.engine().run();
     expect(rb.downloaded).toBeGreaterThanOrEqual(2);
@@ -155,9 +155,9 @@ describe('Sync über einen gemeinsamen Ordner (Google Drive / iCloud)', () => {
     await A.store.deleteNotebook('n1');
     const ra = await A.engine().run();
     expect(ra.pendingDeletions.map((d) => `${d.where}:${d.title}`)).toEqual(['remote:Weg']);
-    expect(fs.existsSync(path.join(cloud, 'pNotes-Sync', 'notebooks', 'n1.json'))).toBe(true);
+    expect(fs.existsSync(path.join(cloud, 'nNotes-Sync', 'notebooks', 'n1.json'))).toBe(true);
     await A.engine().resolveDeletions(ra.pendingDeletions.map((d) => ({ key: d.key, delete: true })));
-    expect(fs.existsSync(path.join(cloud, 'pNotes-Sync', 'notebooks', 'n1.json'))).toBe(false);
+    expect(fs.existsSync(path.join(cloud, 'nNotes-Sync', 'notebooks', 'n1.json'))).toBe(false);
     const rb = await B.engine().run();
     expect(rb.pendingDeletions.map((d) => `${d.where}:${d.title}`)).toEqual(['local:Weg']);
   });

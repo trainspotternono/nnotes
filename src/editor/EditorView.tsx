@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpDown, Bookmark, ChevronsDownUp, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FilePlus2, FileText,
-  FileUp, Hash, Maximize, Settings, MessageSquare, MoreHorizontal, MousePointer2, PanelLeft, Presentation, Redo2, RotateCw, Trash2, Undo2, ZoomIn, ZoomOut,
+  FileUp, Hash, Maximize, Settings, MessageSquare, MoreHorizontal, MousePointer2, PanelLeft, Presentation, Redo2, RotateCw, Signpost, Trash2, Undo2, ZoomIn, ZoomOut,
 } from 'lucide-react';
-import type { ImageObj, NotebookMeta, Page, PaperTemplate, ShapeObj, TextObj } from '../../shared/types';
+import type { ImageObj, JumpMark, JumpTarget, MarkRef, NotebookMeta, Page, PaperTemplate, ShapeObj, TextObj } from '../../shared/types';
 import { Menu, PromptDialog, useMenu, useToast, type MenuItem } from '../components/ui';
 import { DocTabs } from '../components/DocTabs';
 import { api } from '../lib/api';
 import { pageSize, TEMPLATE_OPTIONS } from '../lib/formats';
-import { isTitleTaken, patchNotebook, rename } from '../lib/library';
+import { newId } from '../lib/ids';
+import { isTitleTaken, isTrashed, patchNotebook, rename } from '../lib/library';
 import { normalizeContent } from '../lib/notebook';
 import { useLibrary } from '../state/library';
-import { InkLayer, type InkLayerHandle, type Viewport } from '../ink/InkLayer';
+import { InkLayer, WetLayer, type InkLayerHandle, type Viewport, type WetLayerHandle } from '../ink/InkLayer';
 import { measureTextHeight } from '../ink/render';
 import { cursorFor, selectTool, useToolState, type Tool, type ToolState } from '../ink/tools';
 import { translate } from '../ink/transform';
@@ -51,6 +52,8 @@ import { resizeSticky, STICKY_MIN } from '../ink/stickyInk';
 import { StickyTemplates } from './StickyTemplates';
 import { applyTemplateToSticky, builtinTemplates, loadCustomTemplates, loadTemplateColors, storeCustomTemplates, storeTemplateColors, templateFromSticky, type StickyTemplate } from './stickyTemplateData';
 import { rotateShapePoints } from '../ink/shapes';
+import { addMark, findMark, linkBack, markRefs, resolveJump, sameRefs, updateMark } from '../lib/marks';
+import { MarkDialog, MarkLayer, MarkManager, type EditableMark, type MarkOption } from './JumpMarks';
 
 const pref = {
   get: (k: string) => {
@@ -91,7 +94,29 @@ export interface EditorTabs {
   onClose: (id: string) => void;
 }
 
-export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack: () => void; tabs?: EditorTabs }) {
+/** Auftrag, nach dem Öffnen zu einer Sprungmarke zu gehen */
+export interface JumpRequest {
+  markId: string;
+  nonce: number;
+}
+
+/** Änderungen an Marken in nicht angezeigten Dokumenten nacheinander ausführen (kein Überschreiben) */
+let markWrites: Promise<unknown> = Promise.resolve();
+
+export function EditorView({
+  meta,
+  onBack,
+  tabs,
+  jump,
+  onJump,
+}: {
+  meta: NotebookMeta;
+  onBack: () => void;
+  tabs?: EditorTabs;
+  jump?: JumpRequest;
+  /** Dokument (auch ein nicht geöffnetes) anzeigen und zur Sprungmarke gehen */
+  onJump: (notebookId: string, markId: string) => void;
+}) {
   const { lib, update } = useLibrary();
   const toast = useToast();
   const [hist, setHist] = useState<H.History<Page[]> | null>(null);
@@ -127,8 +152,8 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
   // ------------------------------------------------------------ Laden
   useEffect(() => {
     let alive = true;
-    api
-      .loadNotebook(meta.id)
+    markWrites
+      .then(() => api.loadNotebook(meta.id))
       .then((raw) => alive && setHist(H.createHistory(normalizeContent(raw, meta.id, meta.template).pages)))
       .catch((e: Error) => alive && setLoadError(e.message));
     return () => {
@@ -150,7 +175,7 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
     try {
       await api.saveNotebook({ version: 1, id: meta.id, pages: current });
       savedPages.current = current;
-      update((l) => patchNotebook(l, meta.id, { pageCount: current.length, updatedAt: Date.now() }));
+      update((l) => patchNotebook(l, meta.id, { pageCount: current.length, marks: markRefs(current), updatedAt: Date.now() }));
     } catch (e) {
       toast(t('Speichern fehlgeschlagen: {error}', { error: (e as Error).message }));
     }
@@ -214,6 +239,7 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
   const store = useMemo(() => createUiStore(), []);
   const ui = useUi(store, (s) => s);
   const inkLayer = useRef<InkLayerHandle | null>(null);
+  const wetLayer = useRef<WetLayerHandle | null>(null);
   const uiLayer = useRef<UiLayerHandle | null>(null);
   const laser = useRef<LaserState>({ points: [], dot: null, active: false, releasedAt: 0, seg: 0 });
   const histRef = useRef(hist);
@@ -240,8 +266,8 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
       txnBase.current = null;
       if (base) setHist((h) => (h ? H.replace(h, base) : h));
     },
-    wet: (w) => inkLayer.current?.drawWet(w),
-    wetAll: (items) => inkLayer.current?.drawWetAll(items),
+    wet: (w) => wetLayer.current?.drawWet(w),
+    wetAll: (items) => wetLayer.current?.drawWetAll(items),
     commitFrom: (base) => setHist((h) => (h ? H.commitFrom(h, base) : h)),
     ui: store,
     redrawUi: () => uiLayer.current?.redraw(),
@@ -251,6 +277,7 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
 
   const onViewport = useCallback<ViewportListener>((v) => {
     inkLayer.current?.setViewport(v);
+    wetLayer.current?.setViewport(v);
     uiLayer.current?.setViewport(v);
   }, []);
 
@@ -667,6 +694,155 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
     },
     onClose: () => store.set({ commentsOpen: false, pendingComment: null, activeThread: null }),
   };
+  // ------------------------------------------------------------ Sprungmarken
+  const [markEdit, setMarkEdit] = useState<{ notebookId: string; mark: EditableMark } | null>(null);
+  const [markManager, setMarkManager] = useState(false);
+  const [flashMark, setFlashMark] = useState<string | null>(null);
+  const flashTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
+
+  /** Alle Marken der Bibliothek: dieses Dokument live, andere aus dem Verzeichnis (ohne sie zu öffnen) */
+  const markOptions = useMemo<MarkOption[]>(() => {
+    const own = lib.notebooks.find((n) => n.id === meta.id);
+    const list = (refs: MarkRef[], id: string, title: string): MarkOption[] =>
+      refs.map((m) => ({ markId: m.id, notebookId: id, name: m.name, notebook: title, color: m.color, page: m.page, here: id === meta.id, target: m.target }));
+    return [
+      ...list(markRefs(pages ?? []), meta.id, own?.title ?? meta.title),
+      ...lib.notebooks
+        .filter((n) => n.id !== meta.id && n.marks?.length && !isTrashed(lib, 'notebook', n.id))
+        .sort((x, y) => x.title.localeCompare(y.title))
+        .flatMap((n) => list(n.marks!, n.id, n.title)),
+    ];
+  }, [lib, pages, meta.id, meta.title]);
+  // bei Kopien gewinnt der erste Eintrag (eigenes Dokument)
+  const markNames = useMemo(() => new Map([...markOptions].reverse().map((o) => [o.markId, o])), [markOptions]);
+
+  // Verzeichnis nachziehen, falls es nicht zum Inhalt passt (z. B. nach einem Absturz)
+  const loaded = !!pages;
+  useEffect(() => {
+    const current = latestPages.current;
+    if (!loaded || !current) return;
+    const refs = markRefs(current);
+    update((l) => (sameRefs(l.notebooks.find((n) => n.id === meta.id)?.marks, refs) ? l : patchNotebook(l, meta.id, { marks: refs })));
+  }, [loaded, meta.id, update]);
+
+  /** Marken eines Dokuments ändern: angezeigtes über den Verlauf (Rückgängig), andere direkt in der Datei */
+  const changeMarks = (notebookId: string, fn: (p: Page[]) => Page[]) => {
+    if (notebookId === meta.id) {
+      apply(fn);
+      return;
+    }
+    markWrites = markWrites
+      .then(async () => {
+        const raw = await api.loadNotebook(notebookId);
+        if (!raw) return;
+        const next = fn(raw.pages);
+        if (next === raw.pages) return;
+        await api.saveNotebook({ ...raw, pages: next });
+        update((l) => patchNotebook(l, notebookId, { marks: markRefs(next), updatedAt: Date.now() }));
+      })
+      .catch((e: Error) => toast(t('Speichern fehlgeschlagen: {error}', { error: e.message })));
+  };
+
+  /** Im angezeigten Dokument zur Marke gehen und sie kurz hervorheben; null = Bühne noch nicht bereit */
+  const goToMark = (id: string, smooth = true): boolean | null => {
+    const f = findMark(latestPages.current ?? [], id);
+    if (!f) {
+      toast(t('Diese Sprungmarke gibt es nicht mehr'));
+      return false;
+    }
+    if (!stage.current?.scrollToPoint(f.page, f.mark.x, f.mark.y, smooth)) return null;
+    setFlashMark(id);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlashMark(null), 1900);
+    return true;
+  };
+
+  useEffect(() => {
+    if (!jump || !loaded) return;
+    let tries = 0;
+    let timer = 0;
+    const go = () => {
+      if (goToMark(jump.markId, false) === null && tries++ < 60) timer = window.setTimeout(go, 30);
+    };
+    timer = window.setTimeout(go, 30);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump?.nonce, loaded]);
+
+  /** Vor dem Verlassen: offene Textbearbeitung abschließen, speichern, Stelle merken */
+  const leave = async () => {
+    store.set({ textEdit: null });
+    await save();
+    flushView();
+  };
+
+  const openMark = async (notebookId: string, markId: string) => {
+    if (notebookId === meta.id) {
+      goToMark(markId);
+      return;
+    }
+    await leave();
+    await markWrites;
+    onJump(notebookId, markId);
+  };
+
+  /** Klick auf eine Marke: zum Ziel springen (öffnet das Dokument bei Bedarf); „Zurück“ führt wieder hierher */
+  const followMark = async (m: EditableMark) => {
+    const tg = m.target;
+    if (!tg) return;
+    const r = resolveJump(tg, latestPages.current ?? [], meta.id, lib);
+    const name = markNames.get(tg.markId)?.name ?? tg.name;
+    if (r.kind === 'trashed') toast(t('„{notebook}“ liegt im Papierkorb – zum Springen zuerst wiederherstellen', { notebook: tg.notebook }));
+    else if (r.kind === 'missing') toast(t('Ziel „{name}“ nicht gefunden. Liegt „{notebook}“ noch nicht in der Bibliothek? Nach dem Importieren funktioniert der Sprung.', { name, notebook: tg.notebook }));
+    else {
+      await openMark(r.kind === 'here' ? meta.id : r.id, tg.markId);
+      toast(t('Zu „{name}“ gesprungen', { name }), { label: t('Zurück'), run: () => onJump(meta.id, m.id) });
+    }
+  };
+
+  const deleteMark = (notebookId: string, m: EditableMark) => {
+    let removed = null as ReturnType<typeof findMark>;
+    changeMarks(notebookId, (p) => {
+      removed = findMark(p, m.id);
+      return removed ? updateMark(p, m.id, () => null) : p;
+    });
+    toast(t('Sprungmarke „{name}“ gelöscht', { name: m.name }), {
+      label: t('Rückgängig'),
+      run: () => changeMarks(notebookId, (p) => (removed && p[removed.page] && !findMark(p, m.id) ? addMark(p, removed.page, removed.mark) : p)),
+    });
+  };
+
+  const saveMark = (notebookId: string, existing: EditableMark | null, v: { name: string; color: string; target: JumpTarget | null; back: boolean }) => {
+    const place = store.get().markPlace;
+    const id = existing?.id ?? newId();
+    const { target, back } = v;
+    const self: JumpTarget = { markId: id, notebookId, name: v.name, notebook: lib.notebooks.find((n) => n.id === notebookId)?.title ?? meta.title };
+    const write = (p: Page[]): Page[] => {
+      const fields = { name: v.name, color: v.color, ...(target ? { target } : {}) };
+      if (existing) return updateMark(p, id, (m) => ({ id, x: m.x, y: m.y, ...fields }));
+      return place ? addMark(p, place.pageIndex, { id, x: place.x, y: place.y, ...fields }) : p;
+    };
+    // Marke und Rücksprung im selben Dokument = ein Rückgängig-Schritt
+    const sameDoc = back && target?.notebookId === notebookId;
+    changeMarks(notebookId, (p) => (sameDoc ? linkBack(write(p), target!.markId, self) : write(p)));
+    if (back && target && !sameDoc) changeMarks(target.notebookId, (p) => linkBack(p, target.markId, self));
+    if (!existing) setTools((s) => ({ ...s, mark: { color: v.color } }));
+  };
+
+  // Stabile Rückrufe, damit die Marken beim Scrollen nicht neu gerendert werden
+  const markLatest = useRef({ followMark, apply });
+  markLatest.current = { followMark, apply };
+  const markHandlers = useMemo(
+    () => ({
+      follow: (m: JumpMark) => void markLatest.current.followMark(m),
+      edit: (m: JumpMark) => setMarkEdit({ notebookId: meta.id, mark: m }),
+      move: (id: string, x: number, y: number) => markLatest.current.apply((p) => updateMark(p, id, (m) => ({ ...m, x, y }))),
+    }),
+    [meta.id],
+  );
+  const editTarget = markEdit ?? (ui.markPlace ? { notebookId: meta.id, mark: null } : null);
+
   const openComments = pages?.reduce((n, p) => n + p.comments.filter((c) => !c.resolved).length, 0) ?? 0;
 
   // ------------------------------------------------------------ Tastatur
@@ -915,12 +1091,6 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
     );
   }
 
-  /** Vor dem Verlassen: offene Textbearbeitung abschließen, speichern, Stelle merken */
-  const leave = async () => {
-    store.set({ textEdit: null });
-    await save();
-    flushView();
-  };
   const goBack = async () => {
     await leave();
     onBack();
@@ -979,7 +1149,7 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
           <Bookmark size={17} strokeWidth={1.8} fill={pages?.[current]?.bookmark ? 'currentColor' : 'none'} />
         </button>
         <span className="nav-spacer" />
-        <button className="btn btn-ghost btn-sm nav-action" onClick={() => setExporting(true)} disabled={!pages} title={t('Exportieren: PDF, PNG oder .pnotes (Strg+E)')} data-testid="export-open">
+        <button className="btn btn-ghost btn-sm nav-action" onClick={() => setExporting(true)} disabled={!pages} title={t('Exportieren: PDF, PNG oder .nnotes (Strg+E)')} data-testid="export-open">
           <Download size={16} strokeWidth={1.8} /> {t('Exportieren')}
         </button>
         <FullScreenButton />
@@ -1084,12 +1254,29 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
               ink={engine}
               onViewport={onViewport}
               cursor={cursorFor(shownTools, view.zoom)}
-              overlay={
+              overlay={<WetLayer ref={wetLayer} />}
+              contentOverlay={
                 <>
                   <InkLayer ref={inkLayer} pages={pages} hidden={hidden} darkPaper={meta.paperColor === 'dark'} />
                   <UiLayer ref={uiLayer} pages={pages} store={store} laser={laser.current} laserColor={tools.laser.color} />
                 </>
               }
+              renderContent={(v) => (
+                <MarkLayer
+                  pages={pages}
+                  layout={v.layout}
+                  zoom={v.zoom}
+                  offsetX={v.offsetX}
+                  offsetY={v.offsetY}
+                  editing={tools.tool === 'mark'}
+                  flash={flashMark}
+                  names={markNames}
+                  palmThreshold={tools.touch.palmThreshold}
+                  onActivate={markHandlers.follow}
+                  onEdit={markHandlers.edit}
+                  onMove={markHandlers.move}
+                />
+              )}
               renderOverlay={renderOverlay}
               initialView={initialView}
               onViewState={onViewState}
@@ -1127,6 +1314,8 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
                 canCrop: !!selectionActions?.onCrop,
                 onTextStyle,
                 onStickyStyle,
+                markCount: markOptions.length,
+                onManageMarks: () => setMarkManager(true),
                 commentsOpen: ui.commentsOpen,
                 openComments,
                 onToggleComments: () => store.set((s) => ({ commentsOpen: !s.commentsOpen })),
@@ -1160,11 +1349,12 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
             { id: 'dir-horizontal', label: t('Horizontal scrollen'), icon: <ArrowLeftRight size={16} />, checked: direction === 'horizontal', onSelect: () => setDir('horizontal') },
             'separator',
             { id: 'goto-page', label: t('Gehe zu Seite …'), icon: <Hash size={16} />, onSelect: () => setGoto(true) },
+            { id: 'manage-marks', label: t('Alle Sprungmarken …'), icon: <Signpost size={16} />, onSelect: () => setMarkManager(true) },
             { id: 'fit-page', label: t('Ganze Seite anzeigen'), icon: <ChevronsDownUp size={16} />, onSelect: () => stage.current?.fit('page') },
             { id: 'fullscreen', label: fullScreen ? t('Vollbild beenden') : t('Vollbild'), icon: <Maximize size={16} />, shortcut: 'F11', checked: fullScreen, onSelect: () => void toggleFullScreen() },
             'separator',
             { id: 'insert-pdf', label: t('PDF-Seiten einfügen …'), icon: <FileUp size={16} />, onSelect: () => pdfInput.current?.click() },
-            { id: 'export', label: t('Exportieren (PDF, PNG, .pnotes) …'), icon: <Download size={16} />, shortcut: t('Strg+E'), onSelect: () => setExporting(true) },
+            { id: 'export', label: t('Exportieren (PDF, PNG, .nnotes) …'), icon: <Download size={16} />, shortcut: t('Strg+E'), onSelect: () => setExporting(true) },
             { id: 'settings', label: t('Einstellungen (Sprache) …'), icon: <Settings size={16} />, onSelect: openSettings },
             'separator',
             ...pageItems(current).filter(
@@ -1244,6 +1434,43 @@ export function EditorView({ meta, onBack, tabs }: { meta: NotebookMeta; onBack:
           current={current}
           onClose={() => setExporting(false)}
           onDone={(m) => toast(m)}
+        />
+      )}
+
+      {markManager && !markEdit && (
+        <MarkManager
+          options={markOptions}
+          names={markNames}
+          onGo={(o) => {
+            setMarkManager(false);
+            void openMark(o.notebookId, o.markId);
+          }}
+          onEdit={(o) => setMarkEdit({ notebookId: o.notebookId, mark: { id: o.markId, name: o.name, color: o.color, target: o.target } })}
+          onDelete={(o) => deleteMark(o.notebookId, { id: o.markId, name: o.name, color: o.color, target: o.target })}
+          onClose={() => setMarkManager(false)}
+        />
+      )}
+      {editTarget && (
+        <MarkDialog
+          key={editTarget.mark?.id ?? 'new'}
+          mark={editTarget.mark}
+          defaultName={t('Sprungmarke {n}', { n: markOptions.length + 1 })}
+          defaultColor={tools.mark.color}
+          options={markOptions.filter((o) => !(o.markId === editTarget.mark?.id && o.notebookId === editTarget.notebookId))}
+          onSave={(v) => saveMark(editTarget.notebookId, editTarget.mark, v)}
+          onDelete={editTarget.mark ? () => deleteMark(editTarget.notebookId, editTarget.mark!) : undefined}
+          onJump={
+            editTarget.mark?.target && editTarget.notebookId === meta.id
+              ? () => {
+                  setMarkManager(false);
+                  void followMark(editTarget.mark!);
+                }
+              : undefined
+          }
+          onClose={() => {
+            setMarkEdit(null);
+            store.set({ markPlace: null });
+          }}
         />
       )}
 

@@ -342,7 +342,7 @@ export function SyncSettingsDialog() {
                   <LogIn size={15} /> {ssoConnected ? t('Erneut im Browser anmelden') : t('Im Browser anmelden (SSO)')}
                 </button>
                 <span className="field-hint">
-                  {t('Öffnet die Anmeldeseite deiner Nextcloud im Standardbrowser – funktioniert mit Passwort, Zwei-Faktor und Single Sign-On (SAML/OpenID Connect). pNotes erhält danach automatisch ein eigenes App-Passwort.')}
+                  {t('Öffnet die Anmeldeseite deiner Nextcloud im Standardbrowser – funktioniert mit Passwort, Zwei-Faktor und Single Sign-On (SAML/OpenID Connect). nNotes erhält danach automatisch ein eigenes App-Passwort.')}
                 </span>
               </>
             )}
@@ -453,7 +453,7 @@ export function SyncSettingsDialog() {
             </div>
           </div>
           <label className="field">
-            <span className="field-label">{t('Unterordner für pNotes')}</span>
+            <span className="field-label">{t('Unterordner für nNotes')}</span>
             <input className="input" value={folder} onChange={(e) => setFolder(e.target.value)} data-testid="sync-folder" />
           </label>
         </>
@@ -488,7 +488,7 @@ export function SyncSettingsDialog() {
       )}
       <p className="field-hint sync-privacy">
         {isFolderProvider(provider)
-          ? t('Es wird kein Passwort gespeichert: Anmeldung und Hochladen übernimmt die Desktop-App des Anbieters. Konflikte (gleichzeitige Änderungen auf zwei Geräten) erkennt pNotes selbst und legt eine Kopie an.')
+          ? t('Es wird kein Passwort gespeichert: Anmeldung und Hochladen übernimmt die Desktop-App des Anbieters. Konflikte (gleichzeitige Änderungen auf zwei Geräten) erkennt nNotes selbst und legt eine Kopie an.')
           : t('Passwörter werden mit der Windows-Datenschutz-API (DPAPI) verschlüsselt in den App-Einstellungen gespeichert – nie im Klartext und nie zusammen mit deinen Notizbüchern.')}
       </p>
     </Modal>

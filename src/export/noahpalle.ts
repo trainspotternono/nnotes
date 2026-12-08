@@ -1,10 +1,10 @@
 /**
- * Bearbeitbares Dokumentformat: `.pnotes` bzw. `.noahpalle` (Schwester-App) – gleicher Aufbau,
+ * Bearbeitbares Dokumentformat: `.nnotes` (früher `.pnotes`) bzw. `.noahpalle` (Schwester-App) – gleicher Aufbau,
  * nur Endung, mimetype und Formatkennung unterscheiden sich (siehe shared/brand.ts). Gespeichert wird
- * im eigenen Format, gelesen werden beide.
+ * im eigenen Format, gelesen werden alle.
  *
  * ZIP-Container (wie ODF/EPUB):
- *   mimetype                     z. B. „application/vnd.pnotes.document+zip“ (erster Eintrag, unkomprimiert)
+ *   mimetype                     z. B. „application/vnd.nnotes.document+zip“ (erster Eintrag, unkomprimiert)
  *   manifest.json                Format + Version, Generator, Metadaten, Seitenanzahl, Asset-Liste mit SHA-1
  *   document.json                Seiten (Vorlage, Größe, Drehung, PDF-Verweis, Striche, Formen, Texte,
  *                                Haftnotizen, Bilder/GIFs als Asset-Verweis, eingravierte Elemente, Kommentare)
@@ -27,7 +27,7 @@ export const NOAHPALLE_EXT = BRAND.doc.ext;
 export const FORMAT_VERSION = 1;
 
 export interface NoahpalleManifest {
-  /** 'pnotes' oder 'noahpalle' */
+  /** 'nnotes', 'pnotes' (alt) oder 'noahpalle' */
   format: string;
   formatVersion: number;
   generator: string;
@@ -72,7 +72,7 @@ function encodeDataUrl(mime: string, bytes: Uint8Array): string {
   return `data:${mime};base64,${btoa(bin)}`;
 }
 
-/** Erzeugt eine .pnotes-Datei. */
+/** Erzeugt eine .nnotes-Datei. */
 export async function packNoahpalle(
   meta: Pick<NotebookMeta, 'title' | 'format' | 'orientation' | 'paperColor' | 'template' | 'coverColor' | 'coverPdf'>,
   pages: Page[],
@@ -122,7 +122,7 @@ export async function packNoahpalle(
   const manifest: NoahpalleManifest = {
     format: BRAND.doc.manifest,
     formatVersion: FORMAT_VERSION,
-    generator: extra.generator ?? 'pNotes',
+    generator: extra.generator ?? 'nNotes',
     createdAt: new Date().toISOString(),
     title: meta.title,
     notebook: {
@@ -148,23 +148,23 @@ export interface UnpackedDocument {
   pages: Page[];
 }
 
-/** Liest eine .pnotes-Datei; PDFs werden über `io.putPdf` in den Speicherort übernommen. */
+/** Liest eine .nnotes-Datei; PDFs werden über `io.putPdf` in den Speicherort übernommen. */
 export async function unpackNoahpalle(data: Uint8Array, io: AssetIo): Promise<UnpackedDocument> {
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(data);
   } catch {
-    throw new Error(t('Keine gültige .pnotes-Datei (Container beschädigt).'));
+    throw new Error(t('Keine gültige .nnotes-Datei (Container beschädigt).'));
   }
   const mime = entries.mimetype ? strFromU8(entries.mimetype).trim() : '';
   const type = READABLE_DOCS.find((d) => d.mime === mime);
   if (!type || !entries['manifest.json'] || !entries['document.json']) {
-    throw new Error(t('Keine gültige .pnotes-Datei.'));
+    throw new Error(t('Keine gültige .nnotes-Datei.'));
   }
   const manifest = JSON.parse(strFromU8(entries['manifest.json'])) as NoahpalleManifest;
-  if (manifest.format !== type.manifest) throw new Error(t('Keine gültige .pnotes-Datei.'));
+  if (manifest.format !== type.manifest) throw new Error(t('Keine gültige .nnotes-Datei.'));
   if (!(manifest.formatVersion >= 1) || manifest.formatVersion > FORMAT_VERSION) {
-    throw new Error(t('Diese Datei wurde mit einer neueren pNotes-Version erstellt (Format {v}). Bitte pNotes aktualisieren.', { v: manifest.formatVersion }));
+    throw new Error(t('Diese Datei wurde mit einer neueren nNotes-Version erstellt (Format {v}). Bitte nNotes aktualisieren.', { v: manifest.formatVersion }));
   }
   const doc = JSON.parse(strFromU8(entries['document.json'])) as { version: number; pages: Page[] };
 
@@ -205,7 +205,7 @@ export async function unpackNoahpalle(data: Uint8Array, io: AssetIo): Promise<Un
   return { manifest, pages: content.pages };
 }
 
-/** Schnelle Prüfung, ob Bytes ein lesbarer Dokument-Container sind (.pnotes oder .pnotes, mimetype als erster Eintrag). */
+/** Schnelle Prüfung, ob Bytes ein lesbarer Dokument-Container sind (.nnotes, .pnotes oder .noahpalle, mimetype als erster Eintrag). */
 export function looksLikeNoahpalle(data: Uint8Array): boolean {
   if (data.length < 60 || data[0] !== 0x50 || data[1] !== 0x4b) return false;
   return READABLE_DOCS.some((d) => {

@@ -35,6 +35,8 @@ export interface NotebookMeta {
   trashedAt: number | null;
   /** Bei „Kein Umschlag“ aus PDF importierter Notizbücher: erste PDF-Seite als Vorschau */
   coverPdf?: PdfPageRef;
+  /** Verzeichnis der Sprungmarken (wird beim Speichern aus den Seiten erzeugt) */
+  marks?: MarkRef[];
 }
 
 export interface LibraryData {
@@ -163,6 +165,35 @@ export interface CommentThread {
   messages: CommentMessage[];
 }
 
+/** Ziel einer Sprungmarke; maßgeblich ist `markId`, der Rest hilft beim Finden und Anzeigen. */
+export interface JumpTarget {
+  markId: string;
+  notebookId: string;
+  /** Name der Zielmarke und Titel des Dokuments beim Verknüpfen (falls es gerade nicht in der Bibliothek ist) */
+  name: string;
+  notebook: string;
+}
+
+/** Sprungmarke (Querverweis) auf einer Seite (x, y in pt). */
+export interface JumpMark {
+  id: string;
+  x: number;
+  y: number;
+  name: string;
+  color: string;
+  target?: JumpTarget;
+}
+
+/** Eintrag im Verzeichnis der Sprungmarken eines Notizbuchs */
+export interface MarkRef {
+  id: string;
+  name: string;
+  color: string;
+  /** Seitenindex */
+  page: number;
+  target?: JumpTarget;
+}
+
 /** Verweis auf eine Seite einer importierten PDF-Datei (Datei liegt einmalig als Asset vor). */
 export interface PdfPageRef {
   /** Asset-ID = SHA-1 des PDF-Inhalts (40 Hex-Zeichen) */
@@ -191,6 +222,8 @@ export interface Page {
   /** Formen, Textboxen, Bilder in Zeichenreihenfolge. */
   objects: PageObject[];
   comments: CommentThread[];
+  /** Sprungmarken (Querverweise); fehlt = keine */
+  marks?: JumpMark[];
 }
 
 export interface NotebookContent {
@@ -335,7 +368,7 @@ export interface PapierwerkApi {
   /** Per Doppelklick/Kommandozeile übergebene Dokumente, die vor dem App-Start anstanden. */
   takePendingDocuments(): Promise<OpenedFile[]>;
   onOpenDocument(cb: (f: OpenedFile) => void): () => void;
-  /** .noahpalle-Dateien für den aktuellen Windows-Benutzer mit pNotes verknüpfen (Portable-EXE). */
+  /** .noahpalle-Dateien für den aktuellen Windows-Benutzer mit nNotes verknüpfen (Portable-EXE). */
   registerFileAssociation(): Promise<{ ok: boolean; message: string }>;
   /** Aktuelle UI-Sprache an den Main-Prozess melden (Dialogtitel, Meldungen) */
   setLanguage(lang: string): void;

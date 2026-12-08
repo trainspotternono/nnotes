@@ -25,6 +25,8 @@ export interface EditorUi {
   activeThread: { pageIndex: number; id: string } | null;
   pendingComment: { pageIndex: number; x: number; y: number } | null;
   cropImage: { pageIndex: number; id: string } | null;
+  /** Stelle für eine neue Sprungmarke (Dialog offen) */
+  markPlace: { pageIndex: number; x: number; y: number } | null;
 }
 
 export const INITIAL_UI: EditorUi = {
@@ -37,6 +39,7 @@ export const INITIAL_UI: EditorUi = {
   activeThread: null,
   pendingComment: null,
   cropImage: null,
+  markPlace: null,
 };
 
 export interface UiStore {

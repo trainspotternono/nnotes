@@ -16,7 +16,7 @@ import type { Tool, ToolState } from '../ink/tools';
 import { createDrawHandler } from './draw';
 import { createEraserHandler } from './eraser';
 import { isStylusBarrel, isStylusEraser, routeInput, type Route } from './inputRouting';
-import { createCommentHandler, createLaserHandler, createStickyHandler, createTextHandler } from './misc';
+import { createCommentHandler, createLaserHandler, createMarkHandler, createStickyHandler, createTextHandler } from './misc';
 import { createSelectionHandler } from './selection';
 import type { Ptr, ToolEnv, ToolHandler, WetItem } from './types';
 
@@ -56,6 +56,7 @@ export function useToolEngine(env: MutableRefObject<ToolEnv>): ToolEngine {
     const singles: Record<Tool, ToolHandler> = {
       select: createSelectionHandler('select'),
       sticky: createStickyHandler(),
+      mark: createMarkHandler(),
       pen: createDrawHandler('pen'),
       highlighter: createDrawHandler('highlighter'),
       shape: createDrawHandler('shape'),

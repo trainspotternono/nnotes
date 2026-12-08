@@ -1,5 +1,5 @@
 /**
- * pNotes-Palette: #FFFFFF ist weder Theme- noch UI- noch Stiftfarbe.
+ * nNotes-Palette: #FFFFFF ist weder Theme- noch UI- noch Stiftfarbe.
  * Einzige dokumentierte Ausnahme: PDF_PAPER (Papierfläche importierter PDF-Dokumente, Dokumentinhalt).
  */
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { PAPER_STYLES } from '../paper/PaperBackground';
 import { FOLDER_COLORS, HIGHLIGHTER_COLORS, INK_COLORS } from './colors';
 import { INK_EXTRA, PALETTE, isPureWhite } from './palette';
 
-/** erlaubt: die 9 Farben des pNotes Color Kits + die 4 klassischen Schreibfarben */
+/** erlaubt: die 9 Farben des nNotes Color Kits + die 4 klassischen Schreibfarben */
 const KIT = new Set(Object.values(PALETTE).map((c) => c.toLowerCase()));
 const ALLOWED = new Set([...KIT, ...Object.values(INK_EXTRA).map((c) => c.toLowerCase())]);
 const inPalette = (c: string) => ALLOWED.has(c.toLowerCase());
@@ -31,7 +31,7 @@ function sources(): string[] {
   return out;
 }
 
-describe('pNotes-Palette', () => {
+describe('nNotes-Palette', () => {
   it('kein #FFFFFF in Styles, Theme-Tokens oder UI-Code (Ausnahme: PDF_PAPER)', () => {
     const hits: string[] = [];
     for (const f of sources()) {
@@ -47,13 +47,13 @@ describe('pNotes-Palette', () => {
     expect(hits).toEqual([]);
   });
 
-  it('tokens.css definiert alle 9 Farben des pNotes Color Kits mit den vorgegebenen Werten', () => {
+  it('tokens.css definiert alle 9 Farben des nNotes Color Kits mit den vorgegebenen Werten', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../styles/tokens.css'), 'utf8').toLowerCase();
     const spec: [string, string][] = [
       ['crimson', '#d92632'], ['crimson-dark', '#a81b25'], ['slate-100', '#f2f3f5'], ['slate-200', '#e1e4e8'], ['slate-300', '#c5cbd3'],
       ['slate-500', '#6e7781'], ['slate-700', '#32383f'], ['slate-800', '#1f242a'], ['slate-900', '#12161a'],
     ];
-    for (const [name, hex] of spec) expect(css).toContain(`--pnotes-${name}: ${hex};`);
+    for (const [name, hex] of spec) expect(css).toContain(`--nnotes-${name}: ${hex};`);
     expect(new Set(spec.map(([, h]) => h))).toEqual(KIT);
     // keine Reste der vorherigen Palette
     expect(css).not.toMatch(/--rp-|#cc0000|#fa000f|#f4f4f4|#0c0c0c/);

@@ -9,7 +9,8 @@ import { drawPaper } from '../paper/paperCanvas';
 import { renderPdfPage } from '../pdf/pdf';
 import { baseSize } from '../editor/pages';
 import { t } from '../i18n';
-import { PALETTE, PDF_PAPER } from '../lib/palette';
+import { inkOn, PALETTE, PDF_PAPER } from '../lib/palette';
+import { MARK_FONT } from '../lib/marks';
 
 export interface RenderOpts {
   /** Pixel pro pt */
@@ -19,6 +20,8 @@ export interface RenderOpts {
   /** Haftnotizen mitzeichnen */
   stickies: boolean;
   /** Kommentar-Pins: Nummer je Thread-ID (fehlt = keine Pins) */
+  /** Sprungmarken einzeichnen */
+  marks?: boolean;
   commentNumbers?: Map<string, number>;
 }
 
@@ -73,6 +76,25 @@ function drawPins(ctx: CanvasRenderingContext2D, page: Page, numbers: Map<string
   }
 }
 
+/** Sprungmarken als farbige Schilder (gleiche Maße wie .jump-mark bei 100 %) */
+function drawMarks(ctx: CanvasRenderingContext2D, page: Page, pageW: number) {
+  const em = MARK_FONT;
+  for (const m of page.marks ?? []) {
+    ctx.save();
+    ctx.font = `600 ${em}px 'Segoe UI', sans-serif`;
+    const w = ctx.measureText(m.name).width + 1.6 * em;
+    const left = m.x > pageW * 0.7 ? m.x + 1.1 * em - w : m.x - 1.1 * em;
+    ctx.fillStyle = m.color;
+    ctx.beginPath();
+    ctx.roundRect(left, m.y - em, w, 2 * em, em);
+    ctx.fill();
+    ctx.fillStyle = inkOn(m.color);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(m.name, left + 0.8 * em, m.y + 0.5);
+    ctx.restore();
+  }
+}
+
 export async function renderPageToCanvas(page: Page, defaultSize: { w: number; h: number }, paperColor: PaperColor, opts: RenderOpts): Promise<HTMLCanvasElement> {
   const size = page.size ?? defaultSize;
   const k = clampScale(opts.scale, size.w, size.h);
@@ -101,6 +123,10 @@ export async function renderPageToCanvas(page: Page, defaultSize: { w: number; h
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
   ctx.drawImage(ink, 0, 0);
+  if (opts.marks) {
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    drawMarks(ctx, page, size.w);
+  }
   if (opts.commentNumbers) {
     ctx.setTransform(k, 0, 0, k, 0, 0);
     drawPins(ctx, page, opts.commentNumbers);

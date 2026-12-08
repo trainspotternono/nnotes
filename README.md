@@ -1,4 +1,4 @@
-# pNotes
+# nNotes
 
 > Dieses Programm stellt eine kostenlose Alternative zum kommerziellen Programm "GoodNotes" dar.
 > Mich hat persönlich gestört, dass in GoodNotes for Windows alles langsam war aufgrund der Webapp.
@@ -7,8 +7,12 @@
 > Eventuell hilft dieses Programm Studenten, ihre Dokumente auf Windows mit einem gescheiten Programm zu schreiben.
 > Eine Synchronisation mit den bekanntesten Cloud-Diensten und Nextcloud ist möglich.
 
+> **Hinweis:** nNotes ist ein unabhängiges Projekt und **nicht mit GoodNotes verbunden**, weder von GoodNotes unterstützt noch empfohlen. „GoodNotes“ ist eine Marke der jeweiligen Inhaber und wird hier nur zum Vergleich genannt.
+
+> **Früher „pNotes“** (bis 0.4.x). Vorhandene Daten bleiben erhalten: Gibt es `%APPDATA%\pNotes\library`, nutzt nNotes genau diesen Ordner weiter; neue Installationen verwenden `%APPDATA%\nNotes`. `.pnotes`-Dateien lassen sich weiterhin öffnen, gespeichert wird als `.nnotes`. Der Standard-Sync-Ordner heißt jetzt `nNotes-Sync`; eingerichtete Syncs behalten ihren Ordner. Auf einem weiteren Gerät dann denselben Ordnernamen (z. B. `/pNotes-Sync`) eintragen.
+
 Lokale Notiz-App für Windows (Electron + React + TypeScript, SVG-Papiervorlagen, Canvas-Stift-Engine).
-Kein Konto nötig: Alles liegt als JSON in `%APPDATA%\pNotes\library\`, Synchronisierung ist optional.
+Kein Konto nötig: Alles liegt als JSON in `%APPDATA%\nNotes\library\`, Synchronisierung ist optional.
 
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-D92632.svg)](LICENSE)
 
@@ -18,8 +22,8 @@ Fertige Programme gibt es unter **[Releases](../../releases)**:
 
 | Datei | Wofür |
 |---|---|
-| `pNotes-<Version>-Setup.exe` | Installer (Startmenü, Desktop-Verknüpfung, Doppelklick auf `.pnotes`) |
-| `pNotes-<Version>-portable.exe` | Ohne Installation starten, z. B. vom USB-Stick |
+| `nNotes-<Version>-Setup.exe` | Installer (Startmenü, Desktop-Verknüpfung, Doppelklick auf `.nnotes`) |
+| `nNotes-<Version>-portable.exe` | Ohne Installation starten, z. B. vom USB-Stick |
 
 **Hinweis Windows SmartScreen:** Die EXE ist nicht signiert. Beim ersten Start erscheint „Der Computer wurde durch Windows geschützt“ → **„Weitere Informationen“** → **„Trotzdem ausführen“**.
 
@@ -32,8 +36,8 @@ Benötigt [Node.js](https://nodejs.org) 20 oder neuer.
 ## Einrichten (einmalig)
 
 ```powershell
-git clone https://github.com/nono8lol/pnotes.git
-cd pnotes
+git clone https://github.com/trainspotternono/nnotes.git
+cd nnotes
 npm install
 npm run setup      # lädt das Electron-Binary (npm 11 führt Install-Skripte nicht mehr automatisch aus)
 ```
@@ -45,7 +49,7 @@ npm run setup      # lädt das Electron-Binary (npm 11 führt Install-Skripte ni
 | `npm run build` then `npm start` | Gebaute App starten |
 | `npm run dev` | Entwicklung mit Hot Reload (Vite + Electron) |
 | `npm run preview:browser` | Nur UI im Browser (http://127.0.0.1:4173, speichert in localStorage) |
-| `npm run dist` | `release\pNotes-0.1.0-portable.exe` + `release\pNotes-0.1.0-Setup.exe` |
+| `npm run dist` | `release\nNotes-<Version>-portable.exe` + `release\nNotes-<Version>-Setup.exe` |
 | `npm run dist:portable` | Nur die Portable-EXE |
 
 ## Prüfen
@@ -76,6 +80,7 @@ npm run setup      # lädt das Electron-Binary (npm 11 führt Install-Skripte ni
 | N | Haftnotiz | 6 Notizfarben; auf Seite tippen = neue Notiz (Text sofort tippen), Notiz antippen = bearbeiten; verschieben/skalieren/drehen/umfärben/löschen mit „Auswählen“ |
 | I | Bilder, GIFs & Sticker | Bild/GIF einfügen (PNG, JPG, WebP, GIF, BMP, AVIF, SVG; Umschalt+I öffnet direkt die Dateiauswahl), Sticker, Zuschneiden; animierte GIFs laufen auf der Seite weiter und zoomen scharf mit |
 | K | Laserpointer | Punkt / Spur, Farbe; verblasst nach 2 s, wird nicht gespeichert |
+| J | Sprungmarke | Auf Seite tippen → Name, Farbe, Ziel; Klick auf die Marke springt (auch in andere Dokumente), „Alle Sprungmarken“ verwaltet sie |
 | C | Kommentar | Auf Seite tippen → Pin + Seitenleiste; antworten, bearbeiten, erledigt, löschen |
 
 - **Zeichnen und Halten:** Strich zeichnen, am Ende ~0,5 s stillhalten → Form rastet ein; weiter ziehen passt sie an (Linie/Pfeil: Endpunkt, sonst Größe); nach dem Absetzen Ankerpunkte ziehen, „Fertig“ oder Esc beendet.
@@ -93,7 +98,7 @@ Automatisch die Windows-Anzeigesprache (Deutsch, Englisch, Spanisch, Italienisch
 
 ## Farbpalette
 
-pNotes Color Kit, zentral in `src/lib/palette.ts` und als CSS-Variablen in `src/styles/tokens.css` (`--pnotes-crimson` #D92632, `--pnotes-crimson-dark` #A81B25, `--pnotes-slate-100` … `--pnotes-slate-900` #F2F3F5 … #12161A). Dazu vier Schreibfarben (Blau #1D4ED8, Grün #15803D, Orange #D97706, Violett #6D28D9). Stift und Formen zeigen oben 8 Farbfelder, die Farbauswahl bietet alle 13 Farben; Text, Laser und Haftnotizen nutzen dieselbe Palette. **#FFFFFF wird nicht verwendet** (`palette.test.ts` prüft das); einzige Ausnahme ist die Papierfläche importierter PDF-Seiten (Dokumentinhalt).
+nNotes Color Kit, zentral in `src/lib/palette.ts` und als CSS-Variablen in `src/styles/tokens.css` (`--nnotes-crimson` #D92632, `--nnotes-crimson-dark` #A81B25, `--nnotes-slate-100` … `--nnotes-slate-900` #F2F3F5 … #12161A). Dazu vier Schreibfarben (Blau #1D4ED8, Grün #15803D, Orange #D97706, Violett #6D28D9). Stift und Formen zeigen oben 8 Farbfelder, die Farbauswahl bietet alle 13 Farben; Text, Laser und Haftnotizen nutzen dieselbe Palette. **#FFFFFF wird nicht verwendet** (`palette.test.ts` prüft das); einzige Ausnahme ist die Papierfläche importierter PDF-Seiten (Dokumentinhalt).
 
 ## Formen
 
@@ -123,28 +128,28 @@ Seitenleiste „Ordner“: „+“ = neuer Ordner; Rechtsklick/„…“ auf ein
 - Jede PDF-Seite wird eine Notizbuchseite in Originalgröße; Stift, Textmarker, Formen, Text, Radierer, Lasso und Kommentare funktionieren darauf wie auf Papier.
 - **Rendering:** pdf.js (lokal, eigener Worker). Nur sichtbare Seiten werden gerendert, Auflösung in √2-Stufen passend zum Zoom (max. 4096 px), LRU-Cache; pdf.js wird erst bei der ersten PDF geladen.
 - **Gestochen scharf beim Zoomen:** Reicht das Gesamtbild nicht (starker Zoom oder sehr große Seiten wie Langpläne/Bildfahrpläne), wird kurz nach dem Zoomen/Scrollen zusätzlich **nur der sichtbare Ausschnitt** in voller Bildschirmauflösung nachgerendert (inkl. gedrehter Seiten). Bis dahin bleibt das bisherige Bild sichtbar.
-- **Speicherort:** Die PDF liegt einmalig unter `%APPDATA%\pNotes\library\assets\<SHA-1>.pdf`; die Seiten in `notebooks\<id>.json` verweisen nur darauf (`pdf: { asset, page }`) und enthalten die Anmerkungen. Gleiche Datei = gleiche ID (keine Duplikate). Der Nextcloud-Sync überträgt die PDFs nach `<Zielordner>/assets/`.
+- **Speicherort:** Die PDF liegt einmalig unter `%APPDATA%\nNotes\library\assets\<SHA-1>.pdf`; die Seiten in `notebooks\<id>.json` verweisen nur darauf (`pdf: { asset, page }`) und enthalten die Anmerkungen. Gleiche Datei = gleiche ID (keine Duplikate). Der Nextcloud-Sync überträgt die PDFs nach `<Zielordner>/assets/`.
 
 ## Windows-EXE
 
 ```powershell
-npm run dist        # → release\pNotes-0.1.0-portable.exe (Portable, x64, ohne Installation)
-npm run test-pdf    # → release\pNotes-Testdokument.pdf (3 Seiten, verschiedene Formate)
+npm run dist        # → release\nNotes-<Version>-portable.exe (Portable, x64, ohne Installation)
+npm run test-pdf    # → release\nNotes-Testdokument.pdf (3 Seiten, verschiedene Formate)
 ```
 
 Die EXE ist nicht signiert (kein Code-Signing-Zertifikat) – Windows SmartScreen zeigt beim ersten Start „Der Computer wurde durch Windows geschützt“ → „Weitere Informationen“ → „Trotzdem ausführen“. Für eine signierte Version: Zertifikat (PFX) per `CSC_LINK`/`CSC_KEY_PASSWORD` an electron-builder übergeben.
 
 ## Nextcloud-Sync
 
-- **Einrichten:** Seitenleiste → „Nextcloud Sync“ (oder Statusanzeige oben in der Bibliothek). Server-URL (nur Basis, z. B. `https://cloud.example.com`), Zielordner (Standard `/pNotes-Sync`), dann:
-  - **„Im Browser anmelden (SSO)“** (empfohlen): Nextcloud Login Flow v2. Die Anmeldeseite öffnet sich im Standardbrowser; dort greift, was der Server anbietet (Passwort, 2FA, SAML/OIDC-SSO über `user_saml`/`user_oidc`, z. B. Keycloak, Entra ID, Authentik). Nach „Zugriff gewähren“ erhält pNotes automatisch ein eigenes App-Passwort (in Nextcloud unter „Geräte & Sitzungen“ als `pNotes/<Version> (Windows)` sichtbar). Weicht der Login-Name (z. B. E-Mail) von der Benutzer-ID ab, wird die ID per OCS `cloud/user` ermittelt und für den WebDAV-Pfad verwendet. „Verbindung trennen“ widerruft dieses App-Passwort auf dem Server.
+- **Einrichten:** Seitenleiste → „Nextcloud Sync“ (oder Statusanzeige oben in der Bibliothek). Server-URL (nur Basis, z. B. `https://cloud.example.com`), Zielordner (Standard `/nNotes-Sync`), dann:
+  - **„Im Browser anmelden (SSO)“** (empfohlen): Nextcloud Login Flow v2. Die Anmeldeseite öffnet sich im Standardbrowser; dort greift, was der Server anbietet (Passwort, 2FA, SAML/OIDC-SSO über `user_saml`/`user_oidc`, z. B. Keycloak, Entra ID, Authentik). Nach „Zugriff gewähren“ erhält nNotes automatisch ein eigenes App-Passwort (in Nextcloud unter „Geräte & Sitzungen“ als `nNotes/<Version> (Windows)` sichtbar). Weicht der Login-Name (z. B. E-Mail) von der Benutzer-ID ab, wird die ID per OCS `cloud/user` ermittelt und für den WebDAV-Pfad verwendet. „Verbindung trennen“ widerruft dieses App-Passwort auf dem Server.
   - **„Stattdessen App-Passwort manuell eingeben“**: Benutzername + **App-Passwort** (Nextcloud → Persönliche Einstellungen → Sicherheit → „Neues App-Passwort erstellen“).
-- **Serverseitig** muss für SSO nichts an pNotes angepasst werden – SSO wird in Nextcloud selbst eingerichtet (App „SSO & SAML authentication“ oder „OpenID Connect user backend“). Login Flow v2 gibt es ab Nextcloud 16.
+- **Serverseitig** muss für SSO nichts an nNotes angepasst werden – SSO wird in Nextcloud selbst eingerichtet (App „SSO & SAML authentication“ oder „OpenID Connect user backend“). Login Flow v2 gibt es ab Nextcloud 16.
 - **Verbindung testen** prüft `status.php`, die WebDAV-Anmeldung (`PROPFIND` auf `/remote.php/dav/files/<user>/`), `OPTIONS` und den Zielordner.
-- **Ablage auf Nextcloud:** `<Zielordner>/folders/<id>.json` und `<Zielordner>/notebooks/<id>.json` (Metadaten + Seiten inkl. eingebetteter Bilder und Kommentare). Lokales Manifest: `%APPDATA%\pNotes\library\.sync-state.json`.
+- **Ablage auf Nextcloud:** `<Zielordner>/folders/<id>.json` und `<Zielordner>/notebooks/<id>.json` (Metadaten + Seiten inkl. eingebetteter Bilder und Kommentare). Lokales Manifest: `%APPDATA%\nNotes\library\.sync-state.json`.
 - **Konflikte:** beidseitig geändertes Notizbuch → Server-Stand bleibt unter dem Originalnamen, deine lokale Version wird als „Name (Konflikt JJJJ-MM-TT HH-MM)“ angelegt (und hochgeladen). Ordner: neuere Änderung gewinnt.
 - **Löschen:** endgültige Löschungen (nicht Papierkorb) werden erst nach Bestätigung übertragen – in beide Richtungen; „Nichts löschen“ stellt wieder her.
-- **Zugangsdaten:** App-Passwort mit Electron `safeStorage` (Windows DPAPI) verschlüsselt in `%APPDATA%\pNotes\sync-config.json`, nie im Notizbuch-Ordner.
+- **Zugangsdaten:** App-Passwort mit Electron `safeStorage` (Windows DPAPI) verschlüsselt in `%APPDATA%\nNotes\sync-config.json`, nie im Notizbuch-Ordner.
 - **Ohne Nextcloud ausprobieren:** `npm run webdav:mock` startet einen Nextcloud-kompatiblen Test-Server (`http://127.0.0.1:8088`, Benutzer `demo`, App-Passwort `demo-demo-demo-demo-demo`). Auch „Im Browser anmelden (SSO)“ funktioniert damit (simulierte Anmeldeseite mit „Zugriff gewähren“).
 
 ## Aufbau
@@ -166,12 +171,23 @@ src/tools/  Werkzeug-Engine (index.ts) + je ein Handler: draw (Stift/Marker/Form
 src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerkennung, Anker), transform.ts, hit.ts (Treffer/Lasso), erase.ts, render.ts, InkLayer, tools.ts
 ```
 
-## Neu: Sync-Anbieter, Papierformate, .pnotes, Installer
+## Neu: Sync-Anbieter, Papierformate, .nnotes, Installer
 
-- **Synchronisierung** (Seitenleiste → „Synchronisierung“): Nextcloud (SSO/App-Passwort), **Google Drive** (Ordner von „Google Drive für Desktop“, z. B. `G:\Meine Ablage`), **iCloud Drive** (`%USERPROFILE%\iCloudDrive` von „iCloud für Windows“), **eigener Ordner** (OneDrive, Dropbox, NAS, USB) oder **eigener WebDAV-Server**. Cloud-Ordner werden automatisch gefunden. Ablage im Unterordner `pNotes-Sync`; Konflikterkennung über Änderungszeit/Größe, atomares Schreiben (`electron/sync/folder.ts`).
+- **Synchronisierung** (Seitenleiste → „Synchronisierung“): Nextcloud (SSO/App-Passwort), **Google Drive** (Ordner von „Google Drive für Desktop“, z. B. `G:\Meine Ablage`), **iCloud Drive** (`%USERPROFILE%\iCloudDrive` von „iCloud für Windows“), **eigener Ordner** (OneDrive, Dropbox, NAS, USB) oder **eigener WebDAV-Server**. Cloud-Ordner werden automatisch gefunden. Ablage im Unterordner `nNotes-Sync`; Konflikterkennung über Änderungszeit/Größe, atomares Schreiben (`electron/sync/folder.ts`).
 - **Papierformate:** A3, A4, A5, A6, B4, B5, Letter, Legal, Tabloid, Executive, Statement (hoch/quer). PDF-Import in jeder Seitengröße; das Notizbuch erhält das nächstliegende Format.
-- **Dokumentformat:** pNotes speichert `.pnotes` (`application/vnd.pnotes.document+zip`). App-spezifische Kennungen stehen in `shared/brand.ts`.
-- **Installer:** `npm run dist` → `release\pNotes-0.1.0-Setup.exe` (Deutsch/Englisch, Installationsort wählbar, Startmenü + Desktop, `.pnotes`-Zuordnung, Deinstallation über „Apps“, Notizen bleiben erhalten) und `release\pNotes-0.1.0-portable.exe`. Grafiken: `npm run assets` (erzeugt `build\icon.ico`, `build\installerSidebar.bmp`); Deinstallations-Ergänzung in `build\installer.nsh`.
+- **Dokumentformat:** nNotes speichert `.nnotes` (`application/vnd.nnotes.document+zip`). App-spezifische Kennungen stehen in `shared/brand.ts`.
+- **Installer:** `npm run dist` → `release\nNotes-<Version>-Setup.exe` (Deutsch/Englisch, Installationsort wählbar, Startmenü + Desktop, `.nnotes`-Zuordnung, Deinstallation über „Apps“, Notizen bleiben erhalten) und `release\nNotes-<Version>-portable.exe`. Grafiken: `npm run assets` (erzeugt `build\icon.ico`, `build\installerSidebar.bmp`); Deinstallations-Ergänzung in `build\installer.nsh`.
+
+## Neu in 0.6.0: Sprungmarken
+
+- **Sprungmarken (Querverweise):** Werkzeug neben der Haftnotiz (Taste **J**). Auf die Seite tippen, Name, Farbe (6 Vorschläge + eigene) und Ziel wählen. Das Ziel ist eine Marke im selben oder in einem anderen Dokument. Klick auf die Marke springt dorthin und öffnet das Dokument bei Bedarf; „Zurück“ in der Meldung führt wieder zur Ausgangsstelle. „Alle Sprungmarken“ (Werkzeugleiste oder ⋯-Menü): Marken aller Dokumente suchen, anspringen, bearbeiten, löschen. Verknüpft wird über die Marken-ID (`pages[].marks`, Verzeichnis in `NotebookMeta.marks`, Logik in `src/lib/marks.ts`), daher stimmen Verweise auch nach Export/Import. Ältere Programmversionen kennen Sprungmarken nicht und entfernen sie beim Speichern: alle Geräte aktualisieren.
+
+## Neu in 0.5.0: aus pNotes wird nNotes
+
+- **Neuer Name und neues Symbol**; vorhandene Notizen und `.pnotes`-Dateien funktionieren weiter (siehe oben).
+- **Kein Wackeln beim Scrollen:** Handschrift, Formen und Texte liegen im selben Scrollbereich wie das Papier (mit Vorlauf, `src/ink/inkWindow.ts`) und bewegen sich exakt mit ihm.
+- **Haftnotizen skalieren:** Es ändert sich nur das Papier, Schrift und Handschrift bleiben gleich groß.
+- **Lizenzhinweise** aller enthaltenen Komponenten liegen der App bei.
 
 ## Neu in 0.4.1: Sicherheitsupdate
 
@@ -180,7 +196,7 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 
 ## Neu in 0.4.0: Bedienungsanleitung, Vollbild, Whiteboard-Stift, eigene Farben, flüssigeres Scrollen
 
-- **Bedienungsanleitung in der Bibliothek:** Beim ersten Start legt pNotes das Notizbuch „Bedienungsanleitung pNotes“ an (bei englischer Oberfläche „pNotes User Guide“, sonst Deutsch) – als Favorit ganz oben, mit allen Funktionen und Tastenkürzeln. Es bleibt, bis man es selbst löscht (Rechtsklick → „In den Papierkorb“), und wird danach nicht erneut angelegt.
+- **Bedienungsanleitung in der Bibliothek:** Beim ersten Start legt nNotes das Notizbuch „Bedienungsanleitung nNotes“ an (bei englischer Oberfläche „nNotes User Guide“, sonst Deutsch) – als Favorit ganz oben, mit allen Funktionen und Tastenkürzeln. Es bleibt, bis man es selbst löscht (Rechtsklick → „In den Papierkorb“), und wird danach nicht erneut angelegt.
 - **Vollbild:** Taste **F11**, Knopf oben rechts (Bibliothek und Editor) oder ⋯-Menü → „Vollbild“.
 - **Whiteboard-Stift:** Rechts neben den Schnellstiften „Dünn“ und „Dick“ – Farbe der dünnen und der dicken Spitze passiver Stifte an IR-Touch-Displays (gilt bei eingeschalteter Spitzen-Erkennung).
 - **Eigene Farben überall:** Jede Farbauswahl hat zusätzlich „Eigene Farbe“ (Windows-Farbwähler) – auch Haftnotizen, Vorlagen, Auswahl umfärben, Whiteboard-Spitzen, Zwei-Seiten-Modus, Texthintergrund, Laserpointer und Umschlagfarbe.
@@ -188,19 +204,21 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 
 ## Neu in 0.3.0: Tabs, Schnellstifte, Lesezeichen, Haftnotizen, Gruppen
 
-- **Geöffnete Dokumente als Tabs** oben in der Titelleiste (Editor und Bibliothek). Klick wechselt, × oder Mittelklick schließt. Pro Dokument merkt sich pNotes Seite, Position und Zoom – auch nach einem Neustart.
+- **Geöffnete Dokumente als Tabs** oben in der Titelleiste (Editor und Bibliothek). Klick wechselt, × oder Mittelklick schließt. Pro Dokument merkt sich nNotes Seite, Position und Zoom – auch nach einem Neustart.
 - **8 Schnellstifte** rechts neben „Auswählen“: Ein Klick setzt Werkzeug, Stifttyp, Farbe und Stärke zugleich (z. B. Kugelschreiber schwarz → Marker fett blau). Rechtsklick oder langes Drücken speichert den aktuellen Stift auf diesem Platz. Jeder Stift wird auf einer kleinen Papierfläche gezeigt, damit alle Farben in Hell und Dunkel lesbar sind.
 - **Stärke frei einstellen:** aktiven Stärke-Punkt erneut anklicken → Schieberegler mit Vorschau (Stift/Formen 0,3–16 pt, Marker 3–48 pt).
 - **Lesezeichen:** in der Seitenleiste (Symbol an der Vorschau), im Seitenmenü, per Knopf in der Titelleiste oder mit **B**. Filter oben in der Seitenleiste zeigt nur markierte Seiten (`pages[].bookmark`).
 - **Haftnotizen:**
   - **Vorlagen** links neben dem Papier (To-do, Wichtig, Frage, Idee, Termin, Merken, Pro & Contra, Leer): auf die Seite ziehen = neue Notiz, auf eine Notiz ziehen = Farbe und Text übernehmen, antippen = Notiz in der Mitte. Eigene Vorlagen über „Als Vorlage“; jede Vorlage hat einen Farb-Button.
-  - **Schreiben** mit Tastatur (Schriftart wählbar: Handschrift, Segoe UI, Georgia, Consolas) und mit Stift/Textmarker direkt auf der Notiz – die Handschrift gehört zur Notiz (`objects[].ink`), wandert mit und ist radierbar.
+  - **Schreiben** mit Tastatur (Schriftart wählbar: Handschrift, Segoe UI, Georgia, Consolas) und mit Stift/Textmarker direkt auf der Notiz – die Handschrift gehört zur Notiz (`objects[].ink`), wandert mit und ist radierbar. Beim Skalieren der Notiz ändert sich nur das Papier, Schrift und Handschrift bleiben gleich groß.
   - **Farbe, Größe, Deckkraft:** Farbpunkte färben auch die bearbeitete Notiz um; beim Bearbeiten erscheint unten rechts ein Griff zum Ändern der Größe; der Regler „Deckkraft“ (15–100 %) macht nur das Papier durchsichtig, die Schrift bleibt voll deckend.
 - **Gruppieren:** mehrere Elemente (z. B. Rechteck + Text) auswählen → „Gruppieren“ oder Strg+G; aufheben mit Strg+Umschalt+G. Gruppen werden immer gemeinsam ausgewählt, verschoben, skaliert, gedreht, kopiert und gelöscht.
 - **Alle Seiten leeren:** Radierer-Leiste, Mehr-Menü (⋯) oder Seitenmenü. Im Dialog zwischen aktueller Seite und allen Seiten umschalten und wählen, was entfernt wird; Seiten, Hintergrund/PDF und Lesezeichen bleiben, Strg+Z stellt alles wieder her.
 
 ## Lizenz
 
-pNotes steht unter der [MIT-Lizenz](LICENSE): Du darfst den Code frei nutzen, ändern und weitergeben, auch kommerziell, solange der Copyright-Hinweis erhalten bleibt. Die Software wird ohne Gewährleistung bereitgestellt.
+nNotes steht unter der [MIT-Lizenz](LICENSE): Du darfst den Code frei nutzen, ändern und weitergeben, auch kommerziell, solange der Copyright-Hinweis erhalten bleibt. Die Software wird ohne Gewährleistung bereitgestellt.
+
+Die enthaltenen Fremdkomponenten (React, pdf.js, pdf-lib, Lucide, Electron u. a.) stehen unter ihren eigenen Lizenzen, siehe [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Die Datei entsteht bei `npm run build` und liegt der App bei.
 
 Verwendete Bibliotheken (u. a. Electron, React, pdf.js) behalten ihre eigenen Lizenzen; siehe `node_modules/<paket>/LICENSE`.

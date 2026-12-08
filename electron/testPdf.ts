@@ -31,7 +31,7 @@ export function makeTestPdf(pageCount = 3): Buffer {
       'BT /F1 16 Tf 0.2 0.2 0.2 rg',
       `64 ${h - 200} Td (Format: ${label} - ${Math.round(w)} x ${Math.round(h)} pt) Tj ET`,
       'BT /F1 12 Tf 0.4 0.4 0.4 rg',
-      `64 ${h - 230} Td (pNotes PDF-Import: hier mit Stift, Textmarker und Formen schreiben.) Tj ET`,
+      `64 ${h - 230} Td (nNotes PDF-Import: hier mit Stift, Textmarker und Formen schreiben.) Tj ET`,
       '0.8 0.8 0.8 RG 1 w',
       ...Array.from({ length: 8 }, (_, k) => `64 ${h - 300 - k * 36} m ${w - 64} ${h - 300 - k * 36} l S`),
     ].join('\n');
@@ -91,7 +91,7 @@ export function makeLangplanPdf(): Buffer {
 }
 
 if (typeof require !== 'undefined' && require.main === module) {
-  const target = process.argv[2] ?? 'pNotes-Testdokument.pdf';
+  const target = process.argv[2] ?? 'nNotes-Testdokument.pdf';
   fs.writeFileSync(target, makeTestPdf(3));
   console.log(`Test-PDF geschrieben: ${target}`);
 }

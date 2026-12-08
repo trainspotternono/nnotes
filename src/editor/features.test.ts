@@ -154,7 +154,7 @@ describe('PDF-Export: Platzierung gedrehter PDF-Seiten', () => {
   });
 });
 
-describe('Dokumentformat (.pnotes, liest auch .noahpalle)', () => {
+describe('Dokumentformat (.nnotes, liest auch .noahpalle)', () => {
   const gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const pdfBytes = new TextEncoder().encode('%PDF-1.4 test');
   const pdfId = 'b'.repeat(40);
@@ -191,7 +191,7 @@ describe('Dokumentformat (.pnotes, liest auch .noahpalle)', () => {
     expect(p.comments[0].messages[0].text).toBe('Prüfen');
   });
 
-  it('liest auch das jeweils andere Format (.noahpalle ↔ .pnotes)', async () => {
+  it('liest auch das jeweils andere Format (.noahpalle ↔ .nnotes)', async () => {
     const io = { getPdf: async () => null, putPdf: async () => pdfId };
     const { zipSync, strToU8 } = await import('fflate');
     for (const d of Object.values(DOC_TYPES)) {
@@ -205,7 +205,7 @@ describe('Dokumentformat (.pnotes, liest auch .noahpalle)', () => {
       expect([doc.manifest.title, doc.pages.length]).toEqual([d.label, 1]);
     }
     // mimetype des einen, Kennung des anderen Formats → abgelehnt
-    const mixed = zipSync({ mimetype: strToU8(DOC_TYPES.pnotes.mime), 'manifest.json': strToU8('{"format":"noahpalle","formatVersion":1}'), 'document.json': strToU8('{"pages":[]}') });
+    const mixed = zipSync({ mimetype: strToU8(DOC_TYPES.nnotes.mime), 'manifest.json': strToU8('{"format":"noahpalle","formatVersion":1}'), 'document.json': strToU8('{"pages":[]}') });
     await expect(unpackNoahpalle(mixed, io)).rejects.toThrow(/gültige/);
   });
 
@@ -218,7 +218,7 @@ describe('Dokumentformat (.pnotes, liest auch .noahpalle)', () => {
       'manifest.json': strToU8(JSON.stringify({ format: 'noahpalle', formatVersion: 99 })),
       'document.json': strToU8('{"pages":[]}'),
     });
-    await expect(unpackNoahpalle(future, io)).rejects.toThrow(/neueren pNotes-Version/);
+    await expect(unpackNoahpalle(future, io)).rejects.toThrow(/neueren nNotes-Version/);
   });
 });
 
@@ -237,7 +237,7 @@ describe('Seite leeren (Auswahl der Inhaltsarten)', () => {
     });
 
   it('zählt je Kategorie', () => {
-    expect(P.countPageContent(full())).toEqual({ ink: 2, shapes: 1, texts: 1, stickies: 1, images: 1, comments: 1 });
+    expect(P.countPageContent(full())).toEqual({ ink: 2, shapes: 1, texts: 1, stickies: 1, images: 1, comments: 1, marks: 0 });
   });
 
   it('Standard: entfernt alles inkl. Kommentare und Eingraviertem, Hintergrund bleibt', () => {

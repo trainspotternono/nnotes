@@ -8,6 +8,7 @@ import { Storage } from './storage';
 import { runSmoke } from './smoke';
 import { registerSyncIpc } from './sync';
 import { hardenAllWebContents, hardenSession } from './security';
+import { userDataDir } from './userData';
 
 // Sicherheit: keine <webview>, keine neuen Fenster – gilt für alle WebContents ab Start
 hardenAllWebContents();
@@ -19,7 +20,7 @@ const smokeScenario = smokeArg ? smokeArg.split('=')[1] ?? 'all' : null;
 
 // Smoke-Tests laufen mit einem frischen, temporären Datenordner.
 if (smokeScenario) {
-  app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'pnotes-smoke-')));
+  app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'nnotes-smoke-')));
   // Tests sollen auch laufen, wenn das Testfenster verdeckt ist (der Nutzer arbeitet nebenher):
   // sonst pausiert Chromium das Zeichnen → capturePage scheitert (UnknownVizError), Animationen stehen.
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -27,12 +28,14 @@ if (smokeScenario) {
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
   app.commandLine.appendSwitch('disable-background-timer-throttling');
 } else {
-  // Eigener Datenordner %APPDATA%\pNotes – fest gesetzt (nicht nur vom Produktnamen abgeleitet), damit
-  // pNotes niemals die Daten der Schwester-App (eigener Ordner unter %APPDATA%) mitbenutzt.
-  app.setPath('userData', path.join(app.getPath('appData'), 'pNotes'));
+  // Eigener Datenordner %APPDATA%\nNotes – fest gesetzt (nicht nur vom Produktnamen abgeleitet), damit
+  // nNotes niemals die Daten der Schwester-App (eigener Ordner unter %APPDATA%) mitbenutzt.
+  // Umbenennung pNotes → nNotes: Gibt es schon Daten unter %APPDATA%\pNotes (und noch keine unter nNotes),
+  // wird genau dieser Ordner weiterbenutzt – nichts wird verschoben oder gelöscht.
+  app.setPath('userData', userDataDir(app.getPath('appData')));
 }
 
-/** Fensterleiste in den pNotes-Farben (Slate 200 / Slate 800, Symbole Slate 900 / Slate 100) */
+/** Fensterleiste in den nNotes-Farben (Slate 200 / Slate 800, Symbole Slate 900 / Slate 100) */
 const CHROME = {
   light: { color: '#E1E4E8', symbolColor: '#12161A' },
   dark: { color: '#1F242A', symbolColor: '#F2F3F5' },
@@ -70,7 +73,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     show: false,
-    title: 'pNotes',
+    title: 'nNotes',
     backgroundColor: WINDOW_BG[theme],
     titleBarStyle: 'hidden',
     titleBarOverlay: { ...CHROME[theme], height: TITLEBAR_HEIGHT },
@@ -167,7 +170,7 @@ function applyChromeTheme() {
 if (!smokeScenario && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  // Doppelklick auf eine .pnotes-/.noahpalle-Datei, während pNotes schon läuft
+  // Doppelklick auf ein Dokument (.nnotes, .pnotes, .noahpalle), während nNotes schon läuft
   app.on('second-instance', (_e, argv) => {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();

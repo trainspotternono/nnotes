@@ -1,9 +1,9 @@
 /**
- * Dateien im Main-Prozess: Speichern-/Öffnen-Dialoge (Export), Übergabe von .pnotes-Dokumenten
+ * Dateien im Main-Prozess: Speichern-/Öffnen-Dialoge (Export), Übergabe von .nnotes-Dokumenten
  * per Doppelklick / Kommandozeile / zweiter Instanz und die Windows-Dateizuordnung.
  *
  * Dateizuordnung:
- *  - Installer (NSIS) registriert .pnotes über electron-builder `fileAssociations`.
+ *  - Installer (NSIS) registriert .nnotes über electron-builder `fileAssociations`.
  *  - Portable-EXE: „Doppelklick aktivieren“ schreibt die Zuordnung nach HKCU\Software\Classes
  *    (nur aktueller Benutzer, keine Adminrechte nötig).
  */
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FileFilter, OpenedFile } from '../shared/types';
 import { mt, setMainLang } from './i18n';
-import { BRAND, READABLE_EXTS, isDocName } from '../shared/brand';
+import { BRAND, DOC_TYPES, READABLE_EXTS, isDocName } from '../shared/brand';
 
 export const DOC_EXT = BRAND.doc.ext;
 const PROG_ID = BRAND.progId;
@@ -102,7 +102,7 @@ export function registerFileIpc(getWin: () => BrowserWindow | null) {
 
   ipcMain.handle('file:open-document', async () => {
     const win = getWin();
-    const o = { title: mt('pNotes-Dokument öffnen'), filters: [{ name: mt('pNotes-Dokument'), extensions: READABLE_EXTS }], properties: ['openFile'] as 'openFile'[] };
+    const o = { title: mt('nNotes-Dokument öffnen'), filters: [{ name: mt('nNotes-Dokument'), extensions: READABLE_EXTS }], properties: ['openFile'] as 'openFile'[] };
     const r = await (win ? dialog.showOpenDialog(win, o) : dialog.showOpenDialog(o));
     if (r.canceled || !r.filePaths[0]) return null;
     return readDoc(r.filePaths[0]);
@@ -134,7 +134,9 @@ function registerAssociation(): Promise<{ ok: boolean; message: string }> {
   const cmds: string[][] = [
     ['add', `${base}\\.${DOC_EXT}`, '/ve', '/d', PROG_ID, '/f'],
     ['add', `${base}\\.${DOC_EXT}`, '/v', 'Content Type', '/d', BRAND.doc.mime, '/f'],
-    ['add', `${base}\\${PROG_ID}`, '/ve', '/d', 'pNotes-Dokument', '/f'],
+    // Dokumente aus der Zeit als „pNotes“ ebenfalls per Doppelklick öffnen
+    ['add', `${base}\\.${DOC_TYPES.pnotes.ext}`, '/ve', '/d', PROG_ID, '/f'],
+    ['add', `${base}\\${PROG_ID}`, '/ve', '/d', 'nNotes-Dokument', '/f'],
     ['add', `${base}\\${PROG_ID}\\DefaultIcon`, '/ve', '/d', `"${exe}",0`, '/f'],
     ['add', `${base}\\${PROG_ID}\\shell\\open\\command`, '/ve', '/d', `"${exe}" "%1"`, '/f'],
   ];
@@ -145,7 +147,7 @@ function registerAssociation(): Promise<{ ok: boolean; message: string }> {
       // Explorer über die geänderte Zuordnung informieren (SHChangeNotify ist ohne Native-Modul nicht direkt erreichbar;
       // ie4uinit aktualisiert den Symbol-Cache, die Zuordnung selbst greift sofort)
       execFile('ie4uinit.exe', ['-show'], { windowsHide: true }, () => undefined);
-      return { ok: true, message: mt('.pnotes-Dateien öffnen sich jetzt per Doppelklick mit pNotes ({exe}).', { exe: path.basename(exe) }) };
+      return { ok: true, message: mt('.nnotes-Dateien öffnen sich jetzt per Doppelklick mit nNotes ({exe}).', { exe: path.basename(exe) }) };
     })
     .catch((err: Error) => ({ ok: false, message: mt('Zuordnung fehlgeschlagen: {error}', { error: err.message }) }));
 }

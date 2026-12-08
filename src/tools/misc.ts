@@ -159,3 +159,17 @@ export function createCommentHandler(): ToolHandler {
     cancel() {},
   };
 }
+
+/** Sprungmarke: Tippen wählt die Stelle, der Dialog fragt Name, Farbe und Ziel ab (vorhandene Marken: siehe JumpMarks). */
+export function createMarkHandler(): ToolHandler {
+  return {
+    down() {},
+    move() {},
+    up(p, env) {
+      if (!p.page) return;
+      const q = local(p, p.page);
+      env.ui.set({ markPlace: { pageIndex: p.page.index, x: q.x, y: q.y }, selection: null });
+    },
+    cancel() {},
+  };
+}

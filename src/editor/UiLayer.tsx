@@ -40,6 +40,9 @@ export const UiLayer = forwardRef<UiLayerHandle, { pages: Page[]; store: UiStore
     if (!c || !v) return;
     const dpr = window.devicePixelRatio || 1;
     sizeCanvas(c, v, dpr);
+    // liegt im scrollbaren Inhalt: an der gezeichneten Scrollposition verankern
+    c.style.left = `${v.scrollLeft}px`;
+    c.style.top = `${v.scrollTop}px`;
     const ctx = c.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);

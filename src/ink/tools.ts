@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FontId, LineStyle, PenStyle, TextAlign } from '../../shared/types';
 import { INK_EXTRA, PALETTE, PALETTE_HIGHLIGHT, PALETTE_INK, PALETTE_STICKY } from '../lib/palette';
+import { MARK_COLORS } from '../lib/marks';
 
-export type Tool = 'select' | 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'shape' | 'text' | 'sticky' | 'image' | 'laser' | 'comment';
+export type Tool = 'select' | 'pen' | 'highlighter' | 'eraser' | 'lasso' | 'shape' | 'text' | 'sticky' | 'mark' | 'image' | 'laser' | 'comment';
 
 /** Stift-Voreinstellung einer Display-Seite (Zwei-Seiten-Modus). Breite in pt; beim Radierer Radius in Bildschirm-px. */
 export interface SidePreset {
@@ -76,6 +77,8 @@ export interface ToolState {
   laser: { mode: 'dot' | 'trail'; color: string };
   /** Haftnotiz: Farbe und Schriftart für Tastatureingabe (gilt für neue und die gerade bearbeitete Notiz) */
   sticky: { color: string; font: FontId; opacity: number };
+  /** Sprungmarke: Farbe für neue Marken */
+  mark: { color: string };
   touch: TouchConfig;
   /** Zwei-Seiten-Modus: linke/rechte Display-Hälfte mit eigener Stift-Voreinstellung */
   dual: { enabled: boolean; left: SidePreset; right: SidePreset };
@@ -110,6 +113,7 @@ export const DEFAULT_TOOLS: ToolState = {
   text: { font: 'sans', size: 16, color: PALETTE.slate900, background: null, align: 'left' },
   laser: { mode: 'trail', color: PALETTE.crimson },
   sticky: { color: STICKY_COLORS[0], font: 'hand', opacity: 1 },
+  mark: { color: MARK_COLORS[0] },
   touch: {
     twoFingerNav: true,
     tipDetect: false,
@@ -193,7 +197,7 @@ export function applyPreset(t: ToolState, p: PenPreset): ToolState {
 }
 
 
-/** v3: pNotes-Palette – ältere Einstellungen behalten alles außer den (nicht mehr erlaubten) Farben */
+/** v3: nNotes-Palette – ältere Einstellungen behalten alles außer den (nicht mehr erlaubten) Farben */
 const KEY = 'pw.tools.v3';
 const OLD_KEYS = ['pw.tools.v2', 'pw.tools.v1'];
 
@@ -212,7 +216,7 @@ export function loadTools(raw: Partial<ToolState> | null): ToolState {
   const pen = merge(d.pen, raw.pen);
   const highlighter = merge(d.highlighter, raw.highlighter);
   const shape = merge(d.shape, raw.shape);
-  const valid: Tool[] = ['select', 'pen', 'highlighter', 'eraser', 'lasso', 'shape', 'text', 'sticky', 'image', 'laser', 'comment'];
+  const valid: Tool[] = ['select', 'pen', 'highlighter', 'eraser', 'lasso', 'shape', 'text', 'sticky', 'mark', 'image', 'laser', 'comment'];
   return {
     ...d,
     ...raw,
@@ -224,6 +228,7 @@ export function loadTools(raw: Partial<ToolState> | null): ToolState {
     text: merge(d.text, raw.text),
     laser: merge(d.laser, raw.laser),
     sticky: merge(d.sticky, raw.sticky),
+    mark: merge(d.mark, raw.mark),
     touch: merge(d.touch, raw.touch),
     presets: loadPresets(raw.presets),
     dual: (() => {
@@ -244,7 +249,7 @@ function load(): ToolState {
   }
 }
 
-/** Migration auf die pNotes-Palette: Farbfelder, Text-, Laser-, Notiz- und Seitenfarben zurücksetzen. */
+/** Migration auf die nNotes-Palette: Farbfelder, Text-, Laser-, Notiz- und Seitenfarben zurücksetzen. */
 export function withPaletteColors(raw: Partial<ToolState>): Partial<ToolState> {
   const d = DEFAULT_TOOLS;
   // Farbfelder entfernen → loadTools füllt sie mit der Palette auf
@@ -319,6 +324,7 @@ export function cursorFor(t: ToolState, zoom: number): string {
       );
     case 'text':
       return 'text';
+    case 'mark':
     case 'comment':
       return 'copy';
     case 'sticky':

@@ -59,7 +59,7 @@ export function setLoginPageOpener(fn: (url: string) => Promise<void>) {
 }
 
 /** Erscheint in Nextcloud unter „Geräte & Sitzungen“ als Name des App-Passworts. */
-const USER_AGENT = `pNotes/${app.getVersion()} (Windows)`;
+const USER_AGENT = `nNotes/${app.getVersion()} (Windows)`;
 
 const REQUEST_TIMEOUT_MS = 30_000;
 

@@ -1,10 +1,12 @@
 /**
- * App-spezifische Kennungen (einzige Stelle, an der sich pNotes und RailPaper im Code unterscheiden,
+ * App-spezifische Kennungen (einzige Stelle, an der sich nNotes und RailPaper im Code unterscheiden,
  * abgesehen von Farben und Texten). Wird von Main-Prozess und Renderer genutzt.
  */
 
-/** Dokument-Containerformate (ZIP mit `mimetype` als erstem Eintrag). Beide Apps lesen beide. */
+/** Dokument-Containerformate (ZIP mit `mimetype` als erstem Eintrag). Beide Apps lesen alle. */
 export const DOC_TYPES = {
+  nnotes: { ext: 'nnotes', mime: 'application/vnd.nnotes.document+zip', manifest: 'nnotes', label: 'nNotes' },
+  /** früherer Name von nNotes (bis 0.4.x) – nur noch lesen */
   pnotes: { ext: 'pnotes', mime: 'application/vnd.pnotes.document+zip', manifest: 'pnotes', label: 'pNotes' },
   noahpalle: { ext: 'noahpalle', mime: 'application/vnd.papierwerk.noahpalle+zip', manifest: 'noahpalle', label: 'RailPaper' },
 } as const;
@@ -13,13 +15,13 @@ export type DocTypeId = keyof typeof DOC_TYPES;
 export type DocType = (typeof DOC_TYPES)[DocTypeId];
 
 export const BRAND = {
-  name: 'pNotes',
+  name: 'nNotes',
   /** eigenes Format: so wird gespeichert/exportiert, dafür registriert der Installer den Doppelklick */
-  doc: DOC_TYPES.pnotes as DocType,
+  doc: DOC_TYPES.nnotes as DocType,
   /** Windows-ProgID der Dateizuordnung */
-  progId: 'pNotes.Dokument',
+  progId: 'nNotes.Dokument',
   /** Standardname des Sync-Ordners (Nextcloud/WebDAV-Pfad bzw. Unterordner im Cloud-Ordner) */
-  syncFolder: 'pNotes-Sync',
+  syncFolder: 'nNotes-Sync',
 } as const;
 
 /** Alle lesbaren Dokumenttypen, eigenes Format zuerst. */

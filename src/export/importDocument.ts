@@ -1,8 +1,9 @@
-/** .pnotes/.noahpalle öffnen: Dokument entpacken, als neues Notizbuch in die Bibliothek übernehmen. */
+/** .nnotes/.noahpalle öffnen: Dokument entpacken, als neues Notizbuch in die Bibliothek übernehmen. */
 import type { LibraryData, NotebookMeta, OpenedFile } from '../../shared/types';
 import { api } from '../lib/api';
 import { newId } from '../lib/ids';
 import * as L from '../lib/library';
+import { markRefs } from '../lib/marks';
 import { unpackNoahpalle } from './noahpalle';
 import { t } from '../i18n';
 import { stripDocExt } from '../../shared/brand';
@@ -29,6 +30,7 @@ export async function importNoahpalle(file: OpenedFile, update: (fn: (l: Library
       orientation: n.orientation ?? 'portrait',
       favorite: false,
       pageCount: doc.pages.length,
+      marks: markRefs(doc.pages),
       createdAt: now,
       updatedAt: now,
       openedAt: now,

@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 
 import type { Page } from '../../shared/types';
 import { visiblePages, type Layout } from '../editor/layout';
 import type { WetItem } from '../tools/types';
+import { coversView, inkWindow, type InkWindow } from './inkWindow';
 import { drawPageContent, drawShape, drawStroke, onImageLoaded, pageHasAnimation } from './render';
 
 export interface Viewport {
@@ -13,9 +14,16 @@ export interface Viewport {
   offsetY: number;
   width: number;
   height: number;
+  /** Größe des scrollbaren Inhalts in CSS-px */
+  contentW: number;
+  contentH: number;
 }
 
 export interface InkLayerHandle {
+  setViewport(v: Viewport): void;
+}
+
+export interface WetLayerHandle {
   setViewport(v: Viewport): void;
   drawWet(w: WetItem | null): void;
   /** Mehrere gleichzeitig entstehende Striche (Multi-Touch) */
@@ -67,19 +75,20 @@ const ZOOM_SETTLE_MS = 140;
 export const viewDocRect = (v: Viewport) => ({ x: (v.scrollLeft - v.offsetX) / v.zoom, y: (v.scrollTop - v.offsetY) / v.zoom, w: v.width / v.zoom, h: v.height / v.zoom });
 
 /**
- * Drei bildschirmgroße Canvas-Ebenen über der Bühne:
+ * Zwei Canvas-Ebenen im scrollbaren Inhalt:
  *   hl  – Textmarker (multiply + Deckkraft: überlappende Striche dunkeln nicht nach)
  *   ink – Bilder, Formen, Stift, Texte
- *   wet – der gerade entstehende Strich bzw. die eingerastete Form (desynchronized = geringe Latenz)
+ * Sie liegen im selben Scrollbereich wie das Papier und decken den Bildschirm plus Vorlauf ab (inkWindow.ts).
+ * Chromium scrollt in einem eigenen Thread: Nur so bewegen sich Papier und Handschrift im selben Bild. Eine feste
+ * Ebene darüber müsste nachgezeichnet werden und würde beim Scrollen wackeln.
  */
 export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<string>; darkPaper: boolean }>(function InkLayer({ pages, hidden, darkPaper }, ref) {
   const hlRef = useRef<HTMLCanvasElement>(null);
   const inkRef = useRef<HTMLCanvasElement>(null);
-  const wetRef = useRef<HTMLCanvasElement>(null);
+  const drawn = useRef<{ v: Viewport; win: InkWindow; dpr: number } | null>(null);
   const vpRef = useRef<Viewport | null>(null);
   const state = useRef({ pages, hidden });
   const frame = useRef<number | null>(null);
-  const wetCtx = useRef<CanvasRenderingContext2D | null>(null);
   const caches = useRef(new Map<number, PageCache>());
   const zoomState = useRef({ zoom: 0, changedAt: 0, timer: 0 });
   const idle = useRef<number | null>(null);
@@ -87,14 +96,21 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
 
   const render = useCallback(() => {
     frame.current = null;
-    const v = vpRef.current;
+    const view = vpRef.current;
     const hl = hlRef.current;
     const ink = inkRef.current;
-    if (!v || !hl || !ink) return;
+    if (!view || !hl || !ink) return;
     const dpr = window.devicePixelRatio || 1;
+    const win = inkWindow(view);
+    drawn.current = { v: view, win, dpr };
+    // Ab hier ist „Viewport“ der gezeichnete Ausschnitt des Inhalts (Bildschirm + Vorlauf)
+    const v: Viewport = { ...view, scrollLeft: win.x, scrollTop: win.y, width: win.w, height: win.h };
+    for (const c of [hl, ink]) {
+      c.style.left = `${win.x}px`;
+      c.style.top = `${win.y}px`;
+    }
     sizeCanvas(hl, v, dpr);
     sizeCanvas(ink, v, dpr);
-    if (wetRef.current) sizeCanvas(wetRef.current, v, dpr);
     const hctx = hl.getContext('2d')!;
     const ictx = ink.getContext('2d')!;
     for (const ctx of [hctx, ictx]) {
@@ -148,7 +164,7 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
     }
     // Nachbarseiten (bis eine Bildschirmhöhe entfernt) im Leerlauf vorbereiten, damit beim Weiterscrollen
     // keine Seite erst im Moment des Erscheinens gerendert werden muss; alles Weitere freigeben (Speicher).
-    const near = zoomSettled ? visiblePages(v.layout, viewDocRect(v), Math.max(v.width, v.height) / v.zoom) : [];
+    const near = zoomSettled ? visiblePages(view.layout, viewDocRect(view), Math.max(view.width, view.height) / view.zoom) : [];
     const keep = new Set([...seen, ...near.map((r) => r.index)]);
     for (const k of [...caches.current.keys()]) if (!keep.has(k)) caches.current.delete(k);
     const missing = near.filter((r) => {
@@ -214,8 +230,35 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
     () => ({
       setViewport(v) {
         vpRef.current = v;
-        // Synchron zeichnen, damit Inhalte beim Scrollen/Zoomen nicht hinter den Seiten herhinken.
-        render();
+        // Reines Scrollen innerhalb des Vorlaufs: nichts zu tun, die Ebenen scrollen mit dem Papier.
+        const d = drawn.current;
+        const same =
+          d && d.v.layout === v.layout && d.v.zoom === v.zoom && d.v.offsetX === v.offsetX && d.v.offsetY === v.offsetY && d.v.width === v.width && d.v.height === v.height && d.dpr === (window.devicePixelRatio || 1);
+        if (!same || !coversView(d.win, v)) render();
+      },
+    }),
+    [render],
+  );
+
+  return (
+    <>
+      <canvas ref={hlRef} className={`ink-layer hl${darkPaper ? ' on-dark' : ''}`} data-testid="ink-hl" />
+      <canvas ref={inkRef} className="ink-layer ink" data-testid="ink" />
+    </>
+  );
+});
+
+/** Der gerade entstehende Strich bzw. die eingerastete Form: feste Ebene über der Bühne (desynchronized = geringe Latenz). */
+export const WetLayer = forwardRef<WetLayerHandle>(function WetLayer(_props, ref) {
+  const wetRef = useRef<HTMLCanvasElement>(null);
+  const wetCtx = useRef<CanvasRenderingContext2D | null>(null);
+  const vpRef = useRef<Viewport | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      setViewport(v) {
+        vpRef.current = v;
       },
       drawWet(w) {
         drawWetAll(w ? [w] : []);
@@ -223,7 +266,7 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
       drawWetAll,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [render],
+    [],
   );
 
   function drawWetAll(items: WetItem[]) {
@@ -250,13 +293,7 @@ export const InkLayer = forwardRef<InkLayerHandle, { pages: Page[]; hidden: Set<
     }
   }
 
-  return (
-    <>
-      <canvas ref={hlRef} className={`ink-layer hl${darkPaper ? ' on-dark' : ''}`} data-testid="ink-hl" />
-      <canvas ref={inkRef} className="ink-layer ink" data-testid="ink" />
-      <canvas ref={wetRef} className="ink-layer wet" />
-    </>
-  );
+  return <canvas ref={wetRef} className="ink-layer wet" />;
 });
 
 /** Seite einmal in eigene Canvas-Flächen rendern (Textmarker getrennt, wegen Multiplizieren + Deckkraft der Ebene). */

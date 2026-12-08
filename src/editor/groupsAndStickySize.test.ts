@@ -61,13 +61,20 @@ describe('Haftnotiz-Größe', () => {
     expect(resizeSticky(n, 5, 5)).toMatchObject({ w: STICKY_MIN, h: STICKY_MIN });
   });
 
-  it('Skalieren mit „Auswählen“: Papier und Handschrift wachsen, Schriftgröße bleibt', () => {
-    const n: TextObj = { ...makeSticky({ w: 595, h: 842 }, 200, 200, PALETTE.slate200, 'x'), ink: [{ ...stroke, points: [10, 20, 0.5], width: 2 }] };
+  it('Skalieren mit „Auswählen“: nur das Papier wächst, Schriftgröße und Handschrift bleiben', () => {
+    const n: TextObj = { ...makeSticky({ w: 595, h: 842 }, 200, 200, PALETTE.slate200, 'x'), ink: [{ ...stroke, points: [10, 20, 0.5, 30, 50, 0.7], width: 2 }] };
     const s = transformObject(n, scaleAbout(2, 0, 0)) as TextObj;
     expect(s.w).toBeCloseTo(n.w * 2);
     expect(s.size).toBe(n.size);
-    expect(s.ink![0].points).toEqual([20, 40, 0.5]);
-    expect(s.ink![0].width).toBe(4);
+    const [x0, y0, p0, x1, y1, p1] = s.ink![0].points;
+    expect(s.ink![0].width).toBe(2);
+    expect([x1 - x0, y1 - y0, p0, p1].map((v) => +v.toFixed(6))).toEqual([20, 30, 0.5, 0.7]);
+    // Abstand zur linken oberen Ecke bleibt
+    expect(x0 + s.w / 2).toBeCloseTo(10 + n.w / 2);
+    expect(y0 + s.h / 2).toBeCloseTo(20 + n.h / 2);
+    // kleiner und wieder groß: nichts geht verloren
+    const back = transformObject(transformObject(n, scaleAbout(0.5, 0, 0)), scaleAbout(2, 0, 0)) as TextObj;
+    back.ink![0].points.forEach((v, i) => expect(v).toBeCloseTo(n.ink![0].points[i]));
     // normale Textbox skaliert die Schrift weiterhin mit
     expect((transformObject(text, scaleAbout(2, 0, 0)) as TextObj).size).toBe(28);
   });

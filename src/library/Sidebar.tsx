@@ -131,12 +131,11 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="sidebar-brand drag">
         <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden>
-          {/* pNotes-Zeichen: kleines „p“ auf Crimson */}
+          {/* nNotes-Zeichen: kleines „n“ auf Crimson */}
           <rect x="3" y="3" width="26" height="26" rx="7" fill="var(--accent)" />
-          <path d="M12 11 V25" stroke="var(--pnotes-slate-100)" strokeWidth="3.2" strokeLinecap="round" />
-          <circle cx="17" cy="15.5" r="4.6" fill="none" stroke="var(--pnotes-slate-100)" strokeWidth="3.2" />
+          <path d="M11.4 10.8 V21.5 M11.4 15.4 a4.6 4.6 0 0 1 9.2 0 V21.5" fill="none" stroke="var(--nnotes-slate-100)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <span>pNotes</span>
+        <span>nNotes</span>
       </div>
 
       <nav className="side-nav">

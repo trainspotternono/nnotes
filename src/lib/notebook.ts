@@ -1,5 +1,6 @@
 import type { NotebookContent, Page, PaperTemplate } from '../../shared/types';
 import { newId } from './ids';
+import { normalizeMarks } from './marks';
 
 export function newPage(template: PaperTemplate): Page {
   return { id: newId(), template, strokes: [], objects: [], comments: [] };
@@ -18,6 +19,7 @@ export function normalizeContent(raw: NotebookContent | null, id: string, templa
     version: 1,
     id,
     pages: raw.pages.map((p) => ({
+      ...((marks) => (marks ? { marks } : {}))(normalizeMarks(p.marks)),
       id: typeof p.id === 'string' ? p.id : newId(),
       template: p.template ?? template,
       ...(p.size && p.size.w > 0 && p.size.h > 0 ? { size: { w: p.size.w, h: p.size.h } } : {}),

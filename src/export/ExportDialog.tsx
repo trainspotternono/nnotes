@@ -1,4 +1,4 @@
-/** Export-Dialog: PDF (Seiten + Anmerkungen, optional Haftnotizen/Kommentare), PNG (aktuelle/alle Seiten), .pnotes. */
+/** Export-Dialog: PDF (Seiten + Anmerkungen, optional Haftnotizen/Kommentare), PNG (aktuelle/alle Seiten), .nnotes. */
 import { useState } from 'react';
 import { FileArchive, FileImage, FileText, Loader2 } from 'lucide-react';
 import type { NotebookMeta, Page } from '../../shared/types';
@@ -14,7 +14,7 @@ type Range = 'all' | 'current';
 
 const fileBase = (title: string) => title.replace(/[\\/:*?"<>|]/g, '_').trim() || t('Notizbuch');
 
-/** Erzeugt die .pnotes-Bytes (auch vom Smoke-Test genutzt). */
+/** Erzeugt die .nnotes-Bytes (auch vom Smoke-Test genutzt). */
 export async function buildNoahpalle(meta: NotebookMeta, pages: Page[], defaultSize: { w: number; h: number }): Promise<Uint8Array> {
   let preview: Uint8Array | undefined;
   try {
@@ -22,7 +22,7 @@ export async function buildNoahpalle(meta: NotebookMeta, pages: Page[], defaultS
   } catch {
     /* Vorschau ist optional */
   }
-  return packNoahpalle(meta, pages, { getPdf: (id) => api.assetGet(id, 'pdf'), putPdf: (d) => api.assetPut(d, 'pdf') }, { preview, generator: 'pNotes 0.1.0' });
+  return packNoahpalle(meta, pages, { getPdf: (id) => api.assetGet(id, 'pdf'), putPdf: (d) => api.assetPut(d, 'pdf') }, { preview, generator: 'nNotes 0.1.0' });
 }
 
 export function ExportDialog({
@@ -44,6 +44,7 @@ export function ExportDialog({
   const [range, setRange] = useState<Range>('all');
   const [stickies, setStickies] = useState(true);
   const [comments, setComments] = useState(false);
+  const [marks, setMarks] = useState(true);
   const [pngScale, setPngScale] = useState<'1' | '2' | '3'>('2');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +61,7 @@ export function ExportDialog({
           title: meta.title,
           stickies,
           comments,
+          marks,
           onProgress: (d, total) => setBusy(t('PDF wird erstellt … Seite {n} von {total}', { n: d, total })),
         });
         const file = await api.fileSave({ defaultName: `${base}${range === 'current' ? `-${t('Seite')}-${current + 1}` : ''}.pdf`, filters: [{ name: t('PDF-Dokument'), extensions: ['pdf'] }], data: bytes });
@@ -70,7 +72,7 @@ export function ExportDialog({
         const indices = range === 'all' ? pages.map((_, i) => i) : [current];
         for (const i of indices) {
           setBusy(t('Bild {n} von {total} …', { n: files.length + 1, total: indices.length }));
-          const c = await renderPageToCanvas(pages[i], defaultSize, meta.paperColor, { scale: Number(pngScale), background: true, stickies, commentNumbers: numbers });
+          const c = await renderPageToCanvas(pages[i], defaultSize, meta.paperColor, { scale: Number(pngScale), background: true, stickies, commentNumbers: numbers, marks });
           files.push({ name: `${base}-${t('Seite')}-${String(i + 1).padStart(String(pages.length).length, '0')}.png`, data: await canvasToBytes(c) });
         }
         if (files.length === 1) {
@@ -83,7 +85,7 @@ export function ExportDialog({
       } else {
         setBusy(t('Dokument wird gepackt …'));
         const bytes = await buildNoahpalle(meta, pages, defaultSize);
-        const file = await api.fileSave({ defaultName: `${base}.${NOAHPALLE_EXT}`, filters: [{ name: t('pNotes-Dokument'), extensions: [NOAHPALLE_EXT] }], data: bytes });
+        const file = await api.fileSave({ defaultName: `${base}.${NOAHPALLE_EXT}`, filters: [{ name: t('nNotes-Dokument'), extensions: [NOAHPALLE_EXT] }], data: bytes });
         if (file) onDone(t('Dokument gespeichert: {file}', { file }));
       }
       onClose();
@@ -116,7 +118,7 @@ export function ExportDialog({
           [
             ['pdf', <FileText key="p" size={22} />, 'PDF', t('Zum Teilen & Drucken')],
             ['png', <FileImage key="i" size={22} />, 'PNG', t('Seiten als Bilder')],
-            ['noahpalle', <FileArchive key="n" size={22} />, `.${NOAHPALLE_EXT}`, t('Bearbeitbar in pNotes')],
+            ['noahpalle', <FileArchive key="n" size={22} />, `.${NOAHPALLE_EXT}`, t('Bearbeitbar in nNotes')],
           ] as const
         ).map(([id, icon, label, hint]) => (
           <button key={id} role="radio" aria-checked={format === id} className={`export-format${format === id ? ' active' : ''}`} onClick={() => setFormat(id)} data-testid={`export-${id}`}>
@@ -156,6 +158,7 @@ export function ExportDialog({
             </div>
           )}
           <Toggle label={t('Haftnotizen einschließen')} checked={stickies} onChange={setStickies} testId="export-stickies" />
+          {pages.some((p) => p.marks?.length) && <Toggle label={t('Sprungmarken einzeichnen')} checked={marks} onChange={setMarks} testId="export-marks" />}
           <Toggle label={format === 'pdf' ? t('Kommentare einschließen (Pins + Kommentarliste am Ende)') : t('Kommentar-Pins einzeichnen')} checked={comments && hasComments} onChange={setComments} testId="export-comments" />
           {!hasComments && <p className="field-hint">{t('Dieses Notizbuch hat keine Kommentare.')}</p>}
           {format === 'pdf' && <p className="field-hint">{t('Importierte PDF-Seiten bleiben als Original (durchsuchbarer Text) erhalten; Handschrift, Formen, Texte, Bilder und eingravierte Elemente liegen darüber.')}</p>}
@@ -163,7 +166,7 @@ export function ExportDialog({
       )}
       {format === 'noahpalle' && (
         <p className="modal-text">
-          {t('Speichert das komplette Notizbuch als eine Datei – mit allen Seiten, Vorlagen, Drehungen, PDF-Originalen, Bildern und GIFs, Haftnotizen, eingravierten Elementen und Kommentaren. Die Datei lässt sich in pNotes öffnen und weiterbearbeiten (Doppelklick oder Bibliothek → „Neu“ → „Dokument öffnen“).')}
+          {t('Speichert das komplette Notizbuch als eine Datei – mit allen Seiten, Vorlagen, Drehungen, PDF-Originalen, Bildern und GIFs, Haftnotizen, eingravierten Elementen und Kommentaren. Die Datei lässt sich in nNotes öffnen und weiterbearbeiten (Doppelklick oder Bibliothek → „Neu“ → „Dokument öffnen“).')}
         </p>
       )}
       {busy && (

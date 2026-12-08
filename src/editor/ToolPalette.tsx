@@ -5,13 +5,14 @@
 import { useState } from 'react';
 import {
   AlignCenter, AlignLeft, AlignRight, BoxSelect, Crop, Eraser, Hand, Highlighter, ImagePlus, Lasso, MessageSquare, MousePointer2,
-  PenLine, Settings2, Shapes, Smile, Sparkles, Stamp, StickyNote, Trash2, Type,
+  PenLine, Settings2, Shapes, Signpost, Smile, Sparkles, Stamp, StickyNote, Trash2, Type,
 } from 'lucide-react';
 import type { FontId, LineStyle } from '../../shared/types';
 import { Popover, Segmented, Toggle } from '../components/ui';
 import { HIGHLIGHTER_COLORS, INK_COLORS, isLight } from '../lib/colors';
 import { INK_EXTRA, PALETTE } from '../lib/palette';
 import { activeColor, activeWidth, selectTool, STICKY_COLORS, WIDTH_RANGE, type DrawTool, type Tool, type ToolState } from '../ink/tools';
+import { MarkColors } from './JumpMarks';
 import { STICKERS } from './media';
 import { CustomColorRow, CustomColorSwatch } from '../components/CustomColor';
 import { t, tk } from '../i18n';
@@ -30,6 +31,9 @@ export interface PaletteActions {
   onTextStyle(patch: Partial<ToolState['text']>): void;
   /** Haftnotiz-Farbe/-Schrift/-Deckkraft: Vorgabe für neue Notizen und Änderung der bearbeiteten/ausgewählten Notiz */
   onStickyStyle(patch: Partial<ToolState['sticky']>): void;
+  /** Anzahl aller Sprungmarken der Bibliothek */
+  markCount: number;
+  onManageMarks(): void;
   commentsOpen: boolean;
   openComments: number;
   onToggleComments(): void;
@@ -46,6 +50,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: React.ReactNode }[] =
   { id: 'shape', label: tk('Formen'), key: 'S', icon: <Shapes size={19} strokeWidth={1.7} /> },
   { id: 'text', label: tk('Text'), key: 'T', icon: <Type size={19} strokeWidth={1.7} /> },
   { id: 'sticky', label: tk('Haftnotiz'), key: 'N', icon: <StickyNote size={19} strokeWidth={1.7} /> },
+  { id: 'mark', label: tk('Sprungmarke'), key: 'J', icon: <Signpost size={19} strokeWidth={1.7} /> },
   { id: 'image', label: tk('Bilder, GIFs & Sticker'), key: 'I', icon: <ImagePlus size={19} strokeWidth={1.7} /> },
   { id: 'laser', label: tk('Laserpointer'), key: 'K', icon: <Sparkles size={19} strokeWidth={1.7} /> },
   { id: 'comment', label: tk('Kommentar'), key: 'C', icon: <MessageSquare size={19} strokeWidth={1.7} /> },
@@ -104,7 +109,8 @@ export function ToolPalette({
             key={tool.id}
             className={`tool-btn${shown === tool.id ? ' active' : ''}${stylusTool && stylusTool === tool.id && tl !== tool.id ? ' stylus-temp' : ''}${stylusTool && tl === tool.id && stylusTool !== tl ? ' stylus-dimmed' : ''}`}
             onClick={(e) => {
-              if (tl === tool.id) open('options')(e);
+              if (tl === tool.id && tool.id === 'mark') actions.onManageMarks();
+              else if (tl === tool.id) open('options')(e);
               else setTools((s) => selectTool(s, tool.id));
             }}
             title={`${t(tool.label)} (${tool.key})`}
@@ -367,6 +373,17 @@ export function ToolPalette({
             />
           </div>
           <span className="tool-hint">{t('verblasst nach 2 s · wird nicht gespeichert')}</span>
+        </>
+      )}
+
+      {/* ---------------- Sprungmarke */}
+      {tl === 'mark' && (
+        <>
+          <MarkColors value={tools.mark.color} onPick={(color) => setTools((s) => ({ ...s, mark: { color } }))} testPrefix="mark-color" />
+          <button className="chip" onClick={actions.onManageMarks} data-testid="manage-marks">
+            <Signpost size={14} /> {t('Alle Sprungmarken ({n})', { n: actions.markCount })}
+          </button>
+          <span className="tool-hint">{t('Tippen = neue Marke · Marke antippen = bearbeiten · Ziehen = verschieben · Mit jedem anderen Werkzeug springt ein Klick zum Ziel')}</span>
         </>
       )}
 

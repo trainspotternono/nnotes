@@ -18,6 +18,7 @@ export interface PdfExportOptions {
   title: string;
   stickies: boolean;
   comments: boolean;
+  marks?: boolean;
   /** Pixel pro pt für gerasterte Ebenen (3 ≈ 216 dpi) */
   scale?: number;
   onProgress?: (done: number, total: number) => void;
@@ -60,8 +61,8 @@ export function placement(rot: number, bw: number, bh: number): { x: number; y: 
 export async function exportPdf(pages: Page[], defaultSize: { w: number; h: number }, paperColor: PaperColor, opts: PdfExportOptions): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   out.setTitle(opts.title);
-  out.setCreator('pNotes');
-  out.setProducer('pNotes (pdf-lib)');
+  out.setCreator('nNotes');
+  out.setProducer('nNotes (pdf-lib)');
   const scale = opts.scale ?? 3;
   const numbers = opts.comments ? commentNumbering(pages) : undefined;
   const sources = new Map<string, Promise<PDFDocument | null>>();
@@ -94,9 +95,9 @@ export async function exportPdf(pages: Page[], defaultSize: { w: number; h: numb
         vectorBackground = true;
       }
     }
-    const hasOverlay = !vectorBackground || !pageIsEmpty(page) || (numbers && page.comments.length > 0);
+    const hasOverlay = !vectorBackground || !pageIsEmpty(page) || (numbers && page.comments.length > 0) || (opts.marks && !!page.marks?.length);
     if (hasOverlay) {
-      const canvas = await renderPageToCanvas(page, defaultSize, paperColor, { scale, background: !vectorBackground, stickies: opts.stickies, commentNumbers: numbers });
+      const canvas = await renderPageToCanvas(page, defaultSize, paperColor, { scale, background: !vectorBackground, stickies: opts.stickies, commentNumbers: numbers, marks: opts.marks });
       // Vollflächige Rasterseiten als JPEG (klein), transparente Anmerkungsebenen als PNG
       const img = vectorBackground ? await out.embedPng(await canvasToBytes(canvas, 'image/png')) : await out.embedJpg(await canvasToBytes(canvas, 'image/jpeg', 0.92));
       pg.drawImage(img, { x: 0, y: 0, width: size.w, height: size.h });

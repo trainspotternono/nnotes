@@ -5,7 +5,7 @@
  * Hintergrund (Vorlage/PDF) bleibt; Rückgängig stellt alles wieder her.
  */
 import { useState } from 'react';
-import { Check, Image as ImageIcon, MessageSquare, PenLine, Shapes, StickyNote, Type } from 'lucide-react';
+import { Check, Image as ImageIcon, MessageSquare, PenLine, Shapes, Signpost, StickyNote, Type } from 'lucide-react';
 import type { Page } from '../../shared/types';
 import { Modal, Segmented } from '../components/ui';
 import { t, tk } from '../i18n';
@@ -22,6 +22,7 @@ const LABELS: Record<ClearCategory, { label: string; hint: string; icon: React.R
   stickies: { label: tk('Haftnotizen'), hint: tk('Notizzettel'), icon: <StickyNote size={16} /> },
   images: { label: tk('Bilder'), hint: tk('Bilder, Sticker und GIFs'), icon: <ImageIcon size={16} /> },
   comments: { label: tk('Kommentare'), hint: tk('inkl. aller Antworten'), icon: <MessageSquare size={16} /> },
+  marks: { label: tk('Sprungmarken'), hint: tk('Querverweise auf der Seite'), icon: <Signpost size={16} /> },
 };
 
 function loadPref(): Set<ClearCategory> {

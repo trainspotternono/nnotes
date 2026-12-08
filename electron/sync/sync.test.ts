@@ -27,7 +27,7 @@ function device(): { store: Storage; engine: () => SyncEngine } {
   dirs.push(dir);
   const store = new Storage(dir);
   const dav = new WebDavClient(davRootUrl(server.url, 'demo'), 'demo', PASS, fetchFn);
-  return { store, engine: () => new SyncEngine(dav, store, '/pNotes-Sync', 'test-target') };
+  return { store, engine: () => new SyncEngine(dav, store, '/nNotes-Sync', 'test-target') };
 }
 
 const folder = (id: string, name: string, extra: Partial<Folder> = {}): Folder => ({
@@ -76,11 +76,11 @@ describe('WebDAV-Client', () => {
   });
 
   it('Verbindungstest: Erfolg, falsches Passwort, falsche URL', async () => {
-    const ok = await testConnection(server.url, 'demo', PASS, '/pNotes-Sync', fetchFn);
+    const ok = await testConnection(server.url, 'demo', PASS, '/nNotes-Sync', fetchFn);
     expect(ok.ok).toBe(true);
     expect(ok.details.join(' ')).toContain('Nextcloud (Mock)');
     expect(ok.details.join(' ')).toContain('wird beim ersten Sync angelegt');
-    const bad = await testConnection(server.url, 'demo', 'falsch', '/pNotes-Sync', fetchFn);
+    const bad = await testConnection(server.url, 'demo', 'falsch', '/nNotes-Sync', fetchFn);
     expect(bad.ok).toBe(false);
     expect(bad.message).toContain('401');
     const down = await testConnection('http://127.0.0.1:1', 'demo', PASS, '/x', fetchFn);
@@ -98,7 +98,7 @@ describe('Sync-Engine', () => {
     const ra = await A.engine().run();
     expect(ra.ok).toBe(true);
     expect(ra.uploaded).toBe(2);
-    expect([...server.files.keys()].sort()).toContain('/pNotes-Sync/notebooks/n1.json');
+    expect([...server.files.keys()].sort()).toContain('/nNotes-Sync/notebooks/n1.json');
 
     const rb = await B.engine().run();
     expect(rb.downloaded).toBe(2);
@@ -147,7 +147,7 @@ describe('Sync-Engine', () => {
     await A.engine().run(); // A gewinnt den Server
     const fixed = Date.UTC(2026, 10, 22, 13, 5);
     const dav = new WebDavClient(davRootUrl(server.url, 'demo'), 'demo', PASS, fetchFn);
-    const rb = await new SyncEngine(dav, B.store, '/pNotes-Sync', 'test-target', () => fixed).run();
+    const rb = await new SyncEngine(dav, B.store, '/nNotes-Sync', 'test-target', () => fixed).run();
     expect(rb.conflicts).toHaveLength(1);
 
     const libB = (await B.store.loadLibrary())!;
@@ -176,11 +176,11 @@ describe('Sync-Engine', () => {
     await A.store.deleteNotebook('n1');
     const ra = await A.engine().run();
     expect(ra.pendingDeletions.map((d) => `${d.where}:${d.title}`).sort()).toEqual(['remote:Alt', 'remote:Archiv']);
-    expect(server.files.has('/pNotes-Sync/notebooks/n1.json')).toBe(true); // noch nicht gelöscht!
+    expect(server.files.has('/nNotes-Sync/notebooks/n1.json')).toBe(true); // noch nicht gelöscht!
 
     const del = await A.engine().resolveDeletions(ra.pendingDeletions.map((d) => ({ key: d.key, delete: true })));
     expect(del.deletedRemote).toBe(2);
-    expect(server.files.has('/pNotes-Sync/notebooks/n1.json')).toBe(false);
+    expect(server.files.has('/nNotes-Sync/notebooks/n1.json')).toBe(false);
 
     // B erfährt davon: Löschung auf Nextcloud → lokal löschen nach Bestätigung
     const rb = await B.engine().run();
@@ -210,8 +210,8 @@ describe('Sync-Engine', () => {
     const A = device();
     await seed(A.store, { version: 1, folders: [folder('f1', 'Uni')], notebooks: [] }, []);
     await A.engine().run();
-    server.write('/pNotes-Sync/folders/f1.json', JSON.stringify({ format: 'papierwerk-folder', version: 1, folder: folder('f1', 'Uni (umbenannt)', { updatedAt: 5 }) }));
-    server.write('/pNotes-Sync/notebooks/kaputt.json', '{"format":"etwas anderes"}');
+    server.write('/nNotes-Sync/folders/f1.json', JSON.stringify({ format: 'papierwerk-folder', version: 1, folder: folder('f1', 'Uni (umbenannt)', { updatedAt: 5 }) }));
+    server.write('/nNotes-Sync/notebooks/kaputt.json', '{"format":"etwas anderes"}');
     const r = await A.engine().run();
     expect(r.downloaded).toBe(1);
     expect(r.errors.join(' ')).toContain('kaputt');
@@ -242,8 +242,8 @@ describe('Sync-Engine', () => {
 
     const ra = await A.engine().run();
     expect(ra.ok).toBe(true);
-    expect(server.files.get(`/pNotes-Sync/assets/${asset}.pdf`)?.body.equals(pdf)).toBe(true);
-    expect(server.files.get('/pNotes-Sync/notebooks/pdfnb.json')!.body.length).toBeLessThan(pdf.length + 4000); // PDF nicht im JSON
+    expect(server.files.get(`/nNotes-Sync/assets/${asset}.pdf`)?.body.equals(pdf)).toBe(true);
+    expect(server.files.get('/nNotes-Sync/notebooks/pdfnb.json')!.body.length).toBeLessThan(pdf.length + 4000); // PDF nicht im JSON
 
     const rb = await B.engine().run();
     expect(rb.ok).toBe(true);
@@ -266,7 +266,7 @@ describe('Sync-Engine', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-sync-'));
     dirs.push(dir);
     const dav = new WebDavClient(davRootUrl('http://127.0.0.1:1', 'demo'), 'demo', PASS, fetchFn);
-    const r = await new SyncEngine(dav, new Storage(dir), '/pNotes-Sync', 't').run();
+    const r = await new SyncEngine(dav, new Storage(dir), '/nNotes-Sync', 't').run();
     expect(r.ok).toBe(false);
     expect(r.offline).toBe(true);
   });

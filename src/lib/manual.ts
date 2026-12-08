@@ -9,9 +9,10 @@ import { pageSize } from './formats';
 import { PALETTE } from './palette';
 import { getLang } from '../i18n';
 
+/** alte Kennung bleibt, damit nach der Umbenennung (auch über Sync) keine zweite Anleitung entsteht */
 export const MANUAL_ID = 'pnotes-bedienungsanleitung';
-export const MANUAL_TITLE = 'Bedienungsanleitung pNotes';
-export const MANUAL_TITLE_EN = 'pNotes User Guide';
+export const MANUAL_TITLE = 'Bedienungsanleitung nNotes';
+export const MANUAL_TITLE_EN = 'nNotes User Guide';
 export type ManualLang = 'de' | 'en';
 /** Deutsch bei deutscher Oberfläche, sonst Englisch */
 export const manualLang = (): ManualLang => (getLang() === 'de' ? 'de' : 'en');
@@ -21,16 +22,16 @@ type Block = { h1: string } | { h2: string } | { p: string } | { note: string };
 
 /** Inhalt der Anleitung (Deutsch). */
 export const MANUAL: Block[] = [
-  { h1: 'pNotes – Bedienungsanleitung' },
-  { p: 'Willkommen! pNotes ist deine Notiz-App für Windows: handschriftlich schreiben, PDFs kommentieren, Haftnotizen, Formen und Bilder – alles lokal auf deinem PC.' },
+  { h1: 'nNotes – Bedienungsanleitung' },
+  { p: 'Willkommen! nNotes ist deine Notiz-App für Windows: handschriftlich schreiben, PDFs kommentieren, Haftnotizen, Formen und Bilder – alles lokal auf deinem PC.' },
   { note: 'Dieses Dokument ist nur eine Anleitung. Wenn du es nicht mehr brauchst: in der Bibliothek Rechtsklick darauf → „In den Papierkorb“, danach im Papierkorb „Endgültig löschen“. Es wird nicht erneut angelegt.' },
   { h2: 'Inhalt' },
   { p: '1. Bibliothek  ·  2. Notizbuch anlegen und PDFs  ·  3. Der Editor  ·  4. Schreiben und Zeichnen  ·  5. Schnellstifte  ·  6. Auswählen und Gruppieren  ·  7. Text und Haftnotizen  ·  8. Bilder, Laserpointer, Kommentare  ·  9. Seiten und Lesezeichen  ·  10. Touch-Display und Whiteboard-Stift  ·  11. Exportieren  ·  12. Synchronisierung  ·  13. Tastenkürzel  ·  14. Tipps' },
 
   { h2: '1. Bibliothek' },
-  { p: 'Links findest du Dokumente, Zuletzt, Favoriten, Papierkorb und deine Ordner. Oben: Suche (Strg+F), Sortierung und „Neu“ für Notizbücher, Ordner, PDF-Import und das Öffnen von .pnotes-Dokumenten.' },
-  { p: 'Rechtsklick auf ein Notizbuch: Öffnen, Umbenennen, Umschlag ändern, Duplizieren, Bewegen (in einen Ordner), Als .pnotes exportieren, In den Papierkorb. Notizbücher und Ordner lassen sich auch per Ziehen in Ordner verschieben.' },
-  { p: 'Geöffnete Dokumente erscheinen oben als Tabs – auch in der Bibliothek. Klick wechselt, × oder Mittelklick schließt. pNotes merkt sich pro Dokument die zuletzt angesehene Seite.' },
+  { p: 'Links findest du Dokumente, Zuletzt, Favoriten, Papierkorb und deine Ordner. Oben: Suche (Strg+F), Sortierung und „Neu“ für Notizbücher, Ordner, PDF-Import und das Öffnen von .nnotes-Dokumenten.' },
+  { p: 'Rechtsklick auf ein Notizbuch: Öffnen, Umbenennen, Umschlag ändern, Duplizieren, Bewegen (in einen Ordner), Als .nnotes exportieren, In den Papierkorb. Notizbücher und Ordner lassen sich auch per Ziehen in Ordner verschieben.' },
+  { p: 'Geöffnete Dokumente erscheinen oben als Tabs – auch in der Bibliothek. Klick wechselt, × oder Mittelklick schließt. nNotes merkt sich pro Dokument die zuletzt angesehene Seite.' },
 
   { h2: '2. Notizbuch anlegen und PDFs' },
   { p: '„Neu“ → „Notizbuch“: Titel, Umschlagfarbe (auch eigene Farbe), Papiervorlage (Blanko, Liniert, Kariert, Punkte), Papierfarbe sowie Format (A3 bis A6, Letter, Legal …) und Ausrichtung wählen.' },
@@ -58,7 +59,8 @@ export const MANUAL: Block[] = [
   { h2: '7. Text und Haftnotizen' },
   { p: 'Text (T): auf die Seite tippen und schreiben. Schriftart, Größe, Farbe, Hintergrund und Ausrichtung stehen in der Leiste. „Text einbetten“ macht den Text fest zum Teil der Seite.' },
   { p: 'Haftnotiz (N): auf die Seite tippen = neue Notiz. Notiz antippen = mit der Tastatur schreiben; mit Stift oder Textmarker kannst du direkt auf die Notiz schreiben – die Handschrift wandert mit der Notiz mit.' },
-  { p: 'In der Haftnotiz-Leiste: Farbe (inkl. eigener Farbe über den Regenbogen-Knopf), Schriftart und Deckkraft – die Deckkraft macht nur das Papier durchsichtig, die Schrift bleibt voll lesbar. Beim Bearbeiten erscheint unten rechts ein Griff, um die Größe zu ändern.' },
+  { p: 'In der Haftnotiz-Leiste: Farbe (inkl. eigener Farbe über den Regenbogen-Knopf), Schriftart und Deckkraft – die Deckkraft macht nur das Papier durchsichtig, die Schrift bleibt voll lesbar. Beim Bearbeiten erscheint unten rechts ein Griff, um die Größe zu ändern. Schrift und Handschrift bleiben dabei gleich groß.' },
+  { p: 'Sprungmarke (J): auf die Seite tippen, Name und Farbe wählen und unter „Springt zu“ eine andere Marke aussuchen – in diesem oder einem anderen Dokument. Danach springt ein Klick auf die Marke zum Ziel; ist das Dokument nicht geöffnet, wird es geöffnet. „Zurück“ in der Meldung unten führt wieder zur Ausgangsstelle. Bearbeiten: Rechtsklick oder mit dem Sprungmarken-Werkzeug antippen, ziehen verschiebt. „Alle Sprungmarken“ (Werkzeugleiste oder ⋯-Menü) zeigt und verwaltet die Marken aller Dokumente.' },
   { p: 'Vorlagen: Links neben dem Papier liegen Vorlagen (To-do, Wichtig, Frage, Idee, Termin …). Auf die Seite ziehen = neue Notiz, auf eine Notiz ziehen = Farbe und Text übernehmen. Jede Vorlage hat einen Farb-Button; „Als Vorlage“ speichert eigene Vorlagen.' },
   { note: 'Probier es aus: Haftnotiz-Werkzeug wählen (N) und eine Vorlage hierher ziehen!' },
 
@@ -78,35 +80,35 @@ export const MANUAL: Block[] = [
   { p: 'Whiteboard-Stift: In der Leiste „Dünn“ und „Dick“ legst du die Farbe der dünnen und der dicken Stiftspitze fest (oder „Wie aktueller Stift“). Die Farben gelten bei eingeschalteter Spitzen-Erkennung.' },
 
   { h2: '11. Exportieren' },
-  { p: 'Exportieren (Strg+E): PDF (mit oder ohne Haftnotizen/Kommentare), PNG je Seite oder .pnotes (das komplette Notizbuch zum Weitergeben). .pnotes- und .noahpalle-Dateien öffnest du über „Neu“ → „Dokument öffnen (.pnotes) …“ oder per Doppelklick.' },
+  { p: 'Exportieren (Strg+E): PDF (mit oder ohne Haftnotizen/Kommentare), PNG je Seite oder .nnotes (das komplette Notizbuch zum Weitergeben). .nnotes-, .pnotes- und .noahpalle-Dateien öffnest du über „Neu“ → „Dokument öffnen (.nnotes) …“ oder per Doppelklick.' },
 
   { h2: '12. Synchronisierung' },
   { p: 'Seitenleiste der Bibliothek → „Synchronisierung“: Nextcloud (Anmeldung im Browser oder App-Passwort), Google Drive, iCloud Drive, ein eigener Ordner (OneDrive, Dropbox, NAS, USB-Stick) oder ein eigener WebDAV-Server. Cloud-Ordner werden automatisch gefunden.' },
   { p: 'Auf Wunsch wird beim Öffnen und Schließen eines Notizbuchs automatisch abgeglichen. Konflikte werden als Kopie angelegt, Löschungen nur nach Rückfrage übertragen. Passwörter werden verschlüsselt (Windows DPAPI) gespeichert.' },
 
   { h2: '13. Tastenkürzel' },
-  { p: 'Werkzeuge: P Stift · H Textmarker · E Radierer · L Lasso · S Formen · T Text · N Haftnotiz · I Bilder · K Laserpointer · C Kommentar · V Auswählen' },
+  { p: 'Werkzeuge: P Stift · H Textmarker · E Radierer · L Lasso · S Formen · T Text · N Haftnotiz · J Sprungmarke · I Bilder · K Laserpointer · C Kommentar · V Auswählen' },
   { p: 'Bearbeiten: Strg+Z Rückgängig · Strg+Y Wiederholen · Strg+C/X/V Kopieren/Ausschneiden/Einfügen · Strg+D Duplizieren · Strg+A Alles auswählen · Strg+G Gruppieren · Strg+Umschalt+G Gruppierung aufheben · Entf Löschen · Esc Auswahl aufheben' },
   { p: 'Ansicht und Seiten: Strg++ / Strg+− Zoom · Strg+0 Seitenbreite · Bild↑/Bild↓ Seite zurück/vor · R Seite drehen · B Lesezeichen · Strg+E Exportieren · F11 Vollbild · Strg+F Suche (Bibliothek)' },
 
   { h2: '14. Tipps' },
-  { p: 'Auf Tablets wie dem Surface läuft pNotes am flüssigsten mit Netzteil und dem Windows-Energiemodus „Beste Leistung“. PowerPoint-Folien als PDF mit „Minimale Größe“ exportieren – das rendert deutlich schneller.' },
-  { p: 'Deine Daten liegen lokal unter %APPDATA%\\pNotes (Bibliothek → „Speicherort öffnen“).' },
+  { p: 'Auf Tablets wie dem Surface läuft nNotes am flüssigsten mit Netzteil und dem Windows-Energiemodus „Beste Leistung“. PowerPoint-Folien als PDF mit „Minimale Größe“ exportieren – das rendert deutlich schneller.' },
+  { p: 'Deine Daten liegen lokal unter %APPDATA%\\nNotes (Bibliothek → „Speicherort öffnen“).' },
   { note: 'Wünsche und Fehler bitte als Issue auf GitHub: github.com/trainspotternono/pnotes/issues' },
 ];
 
 /** English version (used for every UI language except German). */
 export const MANUAL_EN: Block[] = [
-  { h1: 'pNotes – User Guide' },
-  { p: 'Welcome! pNotes is your note-taking app for Windows: handwriting, annotating PDFs, sticky notes, shapes and images – everything stored locally on your PC.' },
+  { h1: 'nNotes – User Guide' },
+  { p: 'Welcome! nNotes is your note-taking app for Windows: handwriting, annotating PDFs, sticky notes, shapes and images – everything stored locally on your PC.' },
   { note: 'This document is just a guide. When you no longer need it: in the library, right-click it → “Move to trash”, then “Delete permanently” in the Trash. It will not be created again.' },
   { h2: 'Contents' },
   { p: '1. Library  ·  2. Creating notebooks and PDFs  ·  3. The editor  ·  4. Writing and drawing  ·  5. Quick pens  ·  6. Selecting and grouping  ·  7. Text and sticky notes  ·  8. Images, laser pointer, comments  ·  9. Pages and bookmarks  ·  10. Touch display and whiteboard pen  ·  11. Export  ·  12. Sync  ·  13. Keyboard shortcuts  ·  14. Tips' },
 
   { h2: '1. Library' },
-  { p: 'On the left you find Documents, Recent, Favourites, Trash and your folders. At the top: search (Ctrl+F), sorting and “New” for notebooks, folders, PDF import and opening .pnotes documents.' },
-  { p: 'Right-click a notebook: Open, Rename, Change cover, Duplicate, Move (into a folder), Export as .pnotes, Move to trash. Notebooks and folders can also be dragged into folders.' },
-  { p: 'Open documents appear as tabs at the top – in the library as well. Click to switch, × or middle-click to close. pNotes remembers the last page you viewed in every document.' },
+  { p: 'On the left you find Documents, Recent, Favourites, Trash and your folders. At the top: search (Ctrl+F), sorting and “New” for notebooks, folders, PDF import and opening .nnotes documents.' },
+  { p: 'Right-click a notebook: Open, Rename, Change cover, Duplicate, Move (into a folder), Export as .nnotes, Move to trash. Notebooks and folders can also be dragged into folders.' },
+  { p: 'Open documents appear as tabs at the top – in the library as well. Click to switch, × or middle-click to close. nNotes remembers the last page you viewed in every document.' },
 
   { h2: '2. Creating notebooks and PDFs' },
   { p: '“New” → “Notebook”: choose title, cover colour (including a custom colour), paper template (blank, ruled, squared, dotted), paper colour, size (A3 to A6, Letter, Legal …) and orientation.' },
@@ -134,7 +136,8 @@ export const MANUAL_EN: Block[] = [
   { h2: '7. Text and sticky notes' },
   { p: 'Text (T): tap the page and type. Font, size, colour, background and alignment are in the bar. “Embed text” makes the text a fixed part of the page.' },
   { p: 'Sticky note (N): tap the page = new note. Tap a note = type with the keyboard; with the pen or highlighter you can write directly on the note – the handwriting moves with the note.' },
-  { p: 'In the sticky note bar: colour (including a custom colour via the rainbow button), font and opacity – opacity only makes the paper transparent, the writing stays fully readable. While editing, a handle at the bottom right lets you resize the note.' },
+  { p: 'In the sticky note bar: colour (including a custom colour via the rainbow button), font and opacity – opacity only makes the paper transparent, the writing stays fully readable. While editing, a handle at the bottom right lets you resize the note. Text and handwriting keep their size.' },
+  { p: 'Jump mark (J): tap the page, choose a name and colour and pick another mark under “Jumps to” – in this or another document. After that a click on the mark jumps to the target; if the document is not open, it is opened. “Back” in the message at the bottom returns you to where you were. To edit, right-click or tap the mark with the jump mark tool; drag to move. “All jump marks” (tool bar or ⋯ menu) lists and manages the marks of all documents.' },
   { p: 'Templates: next to the paper there are templates (To-do, Important, Question, Idea, Appointment …). Drag onto the page = new note, drag onto a note = apply colour and text. Every template has a colour button; “As template” saves your own templates.' },
   { note: 'Try it: select the sticky note tool (N) and drag a template here!' },
 
@@ -154,20 +157,20 @@ export const MANUAL_EN: Block[] = [
   { p: 'Whiteboard pen: in the bar, “Fine” and “Thick” set the colour of the fine and the thick pen tip (or “Same as current pen”). The colours apply when tip detection is switched on.' },
 
   { h2: '11. Export' },
-  { p: 'Export (Ctrl+E): PDF (with or without sticky notes/comments), PNG per page or .pnotes (the complete notebook for sharing). Open .pnotes and .noahpalle files via “New” → “Open document (.pnotes) …” or by double-clicking.' },
+  { p: 'Export (Ctrl+E): PDF (with or without sticky notes/comments), PNG per page or .nnotes (the complete notebook for sharing). Open .nnotes, .pnotes and .noahpalle files via “New” → “Open document (.nnotes) …” or by double-clicking.' },
 
   { h2: '12. Sync' },
   { p: 'Library sidebar → “Sync”: Nextcloud (sign in via browser or app password), Google Drive, iCloud Drive, a custom folder (OneDrive, Dropbox, NAS, USB stick) or your own WebDAV server. Cloud folders are found automatically.' },
-  { p: 'Optionally pNotes syncs automatically when a notebook is opened and closed. Conflicts are kept as a copy, deletions are only transferred after confirmation. Passwords are stored encrypted (Windows DPAPI).' },
+  { p: 'Optionally nNotes syncs automatically when a notebook is opened and closed. Conflicts are kept as a copy, deletions are only transferred after confirmation. Passwords are stored encrypted (Windows DPAPI).' },
 
   { h2: '13. Keyboard shortcuts' },
-  { p: 'Tools: P pen · H highlighter · E eraser · L lasso · S shapes · T text · N sticky note · I images · K laser pointer · C comment · V select' },
+  { p: 'Tools: P pen · H highlighter · E eraser · L lasso · S shapes · T text · N sticky note · J jump mark · I images · K laser pointer · C comment · V select' },
   { p: 'Editing: Ctrl+Z undo · Ctrl+Y redo · Ctrl+C/X/V copy/cut/paste · Ctrl+D duplicate · Ctrl+A select all · Ctrl+G group · Ctrl+Shift+G ungroup · Del delete · Esc clear selection' },
   { p: 'View and pages: Ctrl++ / Ctrl+− zoom · Ctrl+0 page width · Page Up/Page Down previous/next page · R rotate page · B bookmark · Ctrl+E export · F11 full screen · Ctrl+F search (library)' },
 
   { h2: '14. Tips' },
-  { p: 'On tablets such as the Surface, pNotes runs most smoothly when plugged in and with the Windows power mode “Best performance”. Export PowerPoint slides as PDF with “Minimum size” – that renders much faster.' },
-  { p: 'Your data is stored locally in %APPDATA%\\pNotes (Library → “Open storage location”).' },
+  { p: 'On tablets such as the Surface, nNotes runs most smoothly when plugged in and with the Windows power mode “Best performance”. Export PowerPoint slides as PDF with “Minimum size” – that renders much faster.' },
+  { p: 'Your data is stored locally in %APPDATA%\\nNotes (Library → “Open storage location”).' },
   { note: 'Feature requests and bugs: please open an issue on GitHub: github.com/trainspotternono/pnotes/issues' },
 ];
 

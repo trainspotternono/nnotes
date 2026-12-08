@@ -1,4 +1,4 @@
-// Erzeugt die pNotes-Installer-Grafiken mit Electron (offscreen):
+// Erzeugt die nNotes-Installer-Grafiken mit Electron (offscreen):
 //   <out>/icon.ico              Windows-Icon (16, 24, 32, 48, 64, 128, 256 px; PNG-komprimiert, Vista+)
 //   <out>/installerSidebar.bmp  164×314 px, 24 Bit (NSIS-Assistent: Willkommens-/Abschlussseite)
 // Aufruf: npx electron make-installer-assets.js <out-Ordner>
@@ -9,8 +9,7 @@ const path = require('path');
 const out = process.argv[process.argv.length - 1];
 const LOGO = (size) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32">
   <rect x="1.5" y="1.5" width="29" height="29" rx="7.5" fill="#D92632"/>
-  <path d="M12 10.5 V26" stroke="#F2F3F5" stroke-width="3.4" stroke-linecap="round"/>
-  <circle cx="17.2" cy="15.4" r="4.9" fill="none" stroke="#F2F3F5" stroke-width="3.4"/>
+  <path d="M11.1 10.2 V22.2 M11.1 15.1 a4.9 4.9 0 0 1 9.8 0 V22.2" fill="none" stroke="#F2F3F5" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
 async function render(html, w, h) {
@@ -83,6 +82,7 @@ app.whenReady().then(async () => {
   const big = await render(LOGO(512), 512, 512);
   const pngs = sizes.map((s) => ({ size: s, data: big.resize({ width: s, height: s, quality: 'best' }).toPNG() }));
   fs.writeFileSync(path.join(out, 'icon.ico'), ico(pngs));
+  fs.writeFileSync(path.join(out, 'icon.png'), big.toPNG());
 
   // Seitengrafik: Slate-800-Hintergrund, Logo, Name, Untertitel, Crimson-Akzentlinie
   const W = 164;
@@ -90,7 +90,7 @@ app.whenReady().then(async () => {
   const sidebar = `<div style="width:${W}px;height:${H}px;background:linear-gradient(180deg,#1F242A 0%,#12161A 100%);position:relative;font-family:'Segoe UI Variable Display','Segoe UI',sans-serif;color:#F2F3F5">
     <div style="position:absolute;left:0;top:0;width:6px;height:${H}px;background:#D92632"></div>
     <div style="position:absolute;left:34px;top:46px">${LOGO(96)}</div>
-    <div style="position:absolute;left:0;width:${W}px;top:160px;text-align:center;font-size:30px;font-weight:700;letter-spacing:-0.5px">pNotes</div>
+    <div style="position:absolute;left:0;width:${W}px;top:160px;text-align:center;font-size:30px;font-weight:700;letter-spacing:-0.5px">nNotes</div>
     <div style="position:absolute;left:14px;width:${W - 28}px;top:204px;text-align:center;font-size:12.5px;line-height:17px;color:#C5CBD3">Notizen mit Stift,<br>Formen &amp; PDF</div>
     <div style="position:absolute;left:0;width:${W}px;bottom:16px;text-align:center;font-size:10.5px;color:#6E7781">Version ${process.env.PN_VERSION || ''}</div>
   </div>`;

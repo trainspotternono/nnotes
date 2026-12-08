@@ -89,7 +89,7 @@ export function startMockServer(opts: { port?: number; user?: string; password?:
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       if (flowMatch[1] === 'grant' && req.method === 'POST') {
         flow.granted = true;
-        res.end('<!doctype html><meta charset="utf-8"><title>Nextcloud (Mock)</title><body style="font-family:sans-serif;padding:3em"><h2>Konto verbunden</h2><p>Du kannst dieses Fenster schließen und zu pNotes zurückkehren.</p>');
+        res.end('<!doctype html><meta charset="utf-8"><title>Nextcloud (Mock)</title><body style="font-family:sans-serif;padding:3em"><h2>Konto verbunden</h2><p>Du kannst dieses Fenster schließen und zu nNotes zurückkehren.</p>');
       } else {
         res.end(`<!doctype html><meta charset="utf-8"><title>Nextcloud (Mock)</title><body style="font-family:sans-serif;padding:3em"><h2>Mit deinem Konto verbinden</h2><p>„${flow.userAgent.replace(/[<>&"]/g, '')}“ möchte auf dein Konto <b>${loginName}</b> zugreifen (simulierte SSO-Anmeldung).</p><form method="post" action="/login/v2/grant/${flowMatch[2]}"><button style="font-size:1.1em;padding:.5em 1.2em">Zugriff gewähren</button></form>`);
       }

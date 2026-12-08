@@ -113,7 +113,7 @@ export function LibraryView({
       }
       const f = files.find((x) => x.type === 'application/pdf' || /\.pdf$/i.test(x.name));
       if (f) setPdfFile(f);
-      else toast(t('Bitte eine PDF- oder .pnotes-Datei ablegen.'));
+      else toast(t('Bitte eine PDF- oder .nnotes-Datei ablegen.'));
     };
     window.addEventListener('dragover', over);
     window.addEventListener('dragleave', leave);
@@ -188,7 +188,7 @@ export function LibraryView({
     }
   };
 
-  // ---- .pnotes
+  // ---- .nnotes
   const openDocument = async (file?: OpenedFile | null) => {
     const f = file ?? (await api.fileOpenDocument());
     if (!f) return;
@@ -205,7 +205,7 @@ export function LibraryView({
     try {
       const content = normalizeContent(await api.loadNotebook(nb.id), nb.id, nb.template);
       const bytes = await buildNoahpalle(nb, content.pages, pageSize(nb.format, nb.orientation));
-      const file = await api.fileSave({ defaultName: `${nb.title.replace(/[\\/:*?"<>|]/g, '_')}.${NOAHPALLE_EXT}`, filters: [{ name: t('pNotes-Dokument'), extensions: [NOAHPALLE_EXT] }], data: bytes });
+      const file = await api.fileSave({ defaultName: `${nb.title.replace(/[\\/:*?"<>|]/g, '_')}.${NOAHPALLE_EXT}`, filters: [{ name: t('nNotes-Dokument'), extensions: [NOAHPALLE_EXT] }], data: bytes });
       if (file) toast(t('Dokument gespeichert: {file}', { file }));
     } catch (e) {
       toast(t('Export fehlgeschlagen: {error}', { error: (e as Error).message }));
@@ -310,7 +310,7 @@ export function LibraryView({
       ...(item.kind === 'notebook'
         ? [
             { id: 'duplicate', label: t('Duplizieren'), icon: <Copy size={16} />, onSelect: () => void duplicateNotebook(item.notebook) } as MenuItem,
-            { id: 'export-noahpalle', label: t('Als .pnotes exportieren …'), icon: <Download size={16} />, onSelect: () => void exportNoahpalle(item.notebook) } as MenuItem,
+            { id: 'export-noahpalle', label: t('Als .nnotes exportieren …'), icon: <Download size={16} />, onSelect: () => void exportNoahpalle(item.notebook) } as MenuItem,
           ]
         : [{ id: 'new-subfolder', label: t('Neuer Unterordner …'), icon: <FolderPlus size={16} />, onSelect: () => setDialog({ type: 'new-folder', parentId: item.folder.id }) } as MenuItem]),
       {
@@ -491,11 +491,11 @@ export function LibraryView({
             { id: 'new-folder', label: t('Ordner'), icon: <FolderPlus size={16} />, shortcut: t('Strg+Umschalt+N'), onSelect: () => setDialog({ type: 'new-folder' }) },
             'separator',
             { id: 'new-pdf', label: t('PDF importieren …'), icon: <FileUp size={16} />, shortcut: t('Strg+I'), onSelect: () => pdfInput.current?.click() },
-            { id: 'open-doc', label: t('Dokument öffnen (.pnotes) …'), icon: <FileArchive size={16} />, shortcut: t('Strg+O'), onSelect: () => void openDocument() },
+            { id: 'open-doc', label: t('Dokument öffnen (.nnotes) …'), icon: <FileArchive size={16} />, shortcut: t('Strg+O'), onSelect: () => void openDocument() },
             'separator',
             {
               id: 'register-assoc',
-              label: t('Doppelklick auf .pnotes aktivieren'),
+              label: t('Doppelklick auf .nnotes aktivieren'),
               icon: <MousePointerClick size={16} />,
               onSelect: () => void api.registerFileAssociation().then((r) => toast(r.message)),
             },

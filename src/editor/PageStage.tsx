@@ -16,6 +16,8 @@ export interface StageHandle {
   zoomBy(factor: number): void;
   fit(mode: 'width' | 'page'): void;
   scrollToPage(index: number, smooth?: boolean): void;
+  /** Stelle einer Seite ins obere Bilddrittel holen; false = Bühne noch nicht bereit */
+  scrollToPoint(index: number, x: number, y: number, smooth?: boolean): boolean;
   /** Bildschirmpunkt (clientX/Y) → Seite + Seitenkoordinaten in pt (für den Touch-Monitor) */
   docAt(clientX: number, clientY: number): { page: number; x: number; y: number } | null;
 }
@@ -64,6 +66,8 @@ export type ViewportListener = (v: {
   offsetY: number;
   width: number;
   height: number;
+  contentW: number;
+  contentH: number;
 }) => void;
 
 interface Props {
@@ -75,6 +79,10 @@ interface Props {
   onView: (v: ViewInfo) => void;
   ink?: InkInput;
   onViewport?: ViewportListener;
+  /** Ebenen im scrollbaren Inhalt (scrollen mit dem Papier) */
+  contentOverlay?: React.ReactNode;
+  /** Bedienbare Elemente im scrollbaren Inhalt (Sprungmarken) */
+  renderContent?: (v: { layout: Layout; zoom: number; offsetX: number; offsetY: number }) => React.ReactNode;
   overlay?: React.ReactNode;
   /** DOM-Overlay, das bei jeder Ansichtsänderung neu positioniert wird (Pins, Textfeld, Auswahlleiste). */
   renderOverlay?: (v: Parameters<ViewportListener>[0]) => React.ReactNode;
@@ -88,7 +96,7 @@ interface Props {
 const WHEEL_ZOOM_SPEED = 0.0022;
 
 export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
-  { pages, sizes, paperColor, direction, onView, ink, onViewport, overlay, renderOverlay, cursor, initialView, onViewState },
+  { pages, sizes, paperColor, direction, onView, ink, onViewport, contentOverlay, renderContent, overlay, renderOverlay, cursor, initialView, onViewState },
   ref,
 ) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -204,6 +212,15 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         const target = direction === 'vertical' ? { top: o.y + p.y * z - 16 } : { left: o.x + p.x * z - 16 };
         el.scrollTo({ ...target, behavior: smooth ? 'smooth' : 'auto' });
       },
+      scrollToPoint: (index, x, y, smooth = true) => {
+        const el = scrollRef.current;
+        const { layout: l, zoom: z, offset: o, metrics: m } = live.current;
+        const p = l.pages[index];
+        if (!el || !p || !z || !m.viewportH) return false;
+        stopMomentum();
+        el.scrollTo({ left: o.x + (p.x + x) * z - m.viewportW / 2, top: o.y + (p.y + y) * z - m.viewportH / 3, behavior: smooth ? 'smooth' : 'auto' });
+        return true;
+      },
       docAt: (clientX, clientY) => {
         const el = scrollRef.current;
         if (!el) return null;
@@ -250,7 +267,7 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
   // Viewport an Tinten-Renderer melden
   useLayoutEffect(() => {
     if (!zoom || !onViewport) return;
-    onViewport({ layout, zoom, scrollLeft: scroll.left, scrollTop: scroll.top, offsetX: offset.x, offsetY: offset.y, width: vp.w, height: vp.h });
+    onViewport({ layout, zoom, scrollLeft: scroll.left, scrollTop: scroll.top, offsetX: offset.x, offsetY: offset.y, width: vp.w, height: vp.h, contentW: offset.scrollW, contentH: offset.scrollH });
   }, [onViewport, layout, zoom, scroll, offset, vp]);
 
   // Strg + Mausrad / Touchpad-Pinch (kommt in Chromium als ctrl+wheel) = Zoom am Cursor
@@ -385,6 +402,8 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
       // Stift setzt kurz nach einem Touch-Verschieben auf → das war der Handballen: Ansicht zurücksetzen
       if (e.pointerType === 'pen' && g.panOrigin && shouldUndoPan(now, g.panOrigin.t)) undoPan();
       momentum.current?.stop();
+      // Sprungmarken behandeln ihren Pointer selbst (antippen = springen, ziehen = verschieben)
+      if (e.button === 0 && (e.target as Element).closest?.('.jump-mark')) return;
       // Laufende Touch-Navigation (Zoom/Verschieben): weitere Finger gehören dazu
       if (isTouch && g.pinch) {
         g.touches.set(e.pointerId, p);
@@ -583,12 +602,17 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
                 pdfView={pages[p.index].pdf && visible.has(p.index) ? pdfViewOf(p, viewDoc, pages[p.index].rotation ?? 0) : null}
               />
             ))}
+          {/* Tinte und Auswahl: im Scrollbereich, damit sie sich exakt mit dem Papier bewegen */}
+          <div className="content-overlay">
+            {contentOverlay}
+            {renderContent && zoom > 0 && renderContent({ layout, zoom, offsetX: offset.x, offsetY: offset.y })}
+          </div>
         </div>
       </div>
       {overlay}
       {renderOverlay && zoom > 0 && (
         <div className="dom-overlay">
-          {renderOverlay({ layout, zoom, scrollLeft: scroll.left, scrollTop: scroll.top, offsetX: offset.x, offsetY: offset.y, width: vp.w, height: vp.h })}
+          {renderOverlay({ layout, zoom, scrollLeft: scroll.left, scrollTop: scroll.top, offsetX: offset.x, offsetY: offset.y, width: vp.w, height: vp.h, contentW: offset.scrollW, contentH: offset.scrollH })}
         </div>
       )}
     </div>

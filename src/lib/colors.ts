@@ -1,7 +1,7 @@
 import { PALETTE, PALETTE_HIGHLIGHT, PALETTE_INK } from './palette';
 
 /**
- * Ordner- und Umschlagfarben: zuerst die pNotes-Palette, danach weitere Farben zur Unterscheidung
+ * Ordner- und Umschlagfarben: zuerst die nNotes-Palette, danach weitere Farben zur Unterscheidung
  * von Ordnern (Notizbuch-Inhalt, frei wählbar). Weiß (#FFFFFF) ist nicht enthalten.
  */
 export const FOLDER_COLORS = [
@@ -19,7 +19,7 @@ export const COVER_COLORS = [
   '#305BB0', '#1F3B6E', '#07711C', '#2F5D50', '#6F44A3',
 ];
 
-/** Stift-/Textfarben = pNotes-Palette (9 Farben, ohne Weiß). */
+/** Stift-/Textfarben = nNotes-Palette (9 Farben, ohne Weiß). */
 export const INK_COLORS = PALETTE_INK;
 export const HIGHLIGHTER_COLORS = PALETTE_HIGHLIGHT;
 

@@ -7,7 +7,7 @@ import { api } from './lib/api';
 import { patchNotebook, getNotebook } from './lib/library';
 import { closeTab, loadTabs, openTab, storeTabs, validTabs } from './lib/tabs';
 import { LibraryView, type LibraryLocation } from './library/LibraryView';
-import { EditorView } from './editor/EditorView';
+import { EditorView, type JumpRequest } from './editor/EditorView';
 import { useLibrary } from './state/library';
 import { useSync } from './state/sync';
 import { initFullScreen } from './lib/fullscreen';
@@ -15,7 +15,7 @@ import { hasManual, manualSeeded, markManualSeeded, seedManual } from './lib/man
 
 export type ThemeSetting = 'system' | 'light' | 'dark';
 
-type Route = { view: 'library' } | { view: 'editor'; notebookId: string };
+type Route = { view: 'library' } | { view: 'editor'; notebookId: string; jump?: JumpRequest };
 
 function useTheme(): [ThemeSetting, (t: ThemeSetting) => void] {
   const [setting, setSetting] = useState<ThemeSetting>(() => (localStorage.getItem('pw.theme') as ThemeSetting) || 'system');
@@ -81,15 +81,21 @@ export function App(_props: { lang?: string }) {
     if (ready) storeTabs(tabs);
   }, [ready, tabs]);
 
+  const jumpNonce = useRef(0);
   /** Direkt anzeigen (ohne Sync), z. B. beim Wechsel zwischen Tabs */
   const showNotebook = useCallback(
-    (id: string) => {
+    (id: string, markId?: string) => {
       update((l) => patchNotebook(l, id, { openedAt: Date.now() }));
       setTabs((ts) => openTab(validTabs(ts, lib), id));
-      setRoute({ view: 'editor', notebookId: id });
+      // Sprungmarke: nach dem Laden dorthin (nonce: derselbe Sprung funktioniert auch mehrmals)
+      setRoute({ view: 'editor', notebookId: id, ...(markId ? { jump: { markId, nonce: ++jumpNonce.current } } : {}) });
     },
     [update, lib],
   );
+  // „Zurück“ in einer Meldung kann länger leben als dieser Render
+  const showRef = useRef(showNotebook);
+  showRef.current = showNotebook;
+  const jumpToMark = useCallback((id: string, markId: string) => showRef.current(id, markId), []);
 
   const openNotebook = useCallback(
     async (id: string) => {
@@ -121,7 +127,7 @@ export function App(_props: { lang?: string }) {
     [tabs, route, showNotebook, closeNotebook],
   );
 
-  // .pnotes per Doppelklick / „Öffnen mit“ / zweite Instanz: als Notizbuch übernehmen und öffnen
+  // .nnotes per Doppelklick / „Öffnen mit“ / zweite Instanz: als Notizbuch übernehmen und öffnen
   const toast = useToast();
   const openDoc = useRef<(f: OpenedFile) => void>(() => undefined);
   openDoc.current = (f: OpenedFile) => {
@@ -145,7 +151,7 @@ export function App(_props: { lang?: string }) {
   if (route.view === 'editor') {
     const meta = getNotebook(lib, route.notebookId);
     if (meta) {
-      return <EditorView key={meta.id} meta={meta} onBack={closeNotebook} tabs={{ ids: tabs, onSwitch: showNotebook, onClose: closeDocTab }} />;
+      return <EditorView key={meta.id} meta={meta} jump={route.jump} onJump={jumpToMark} onBack={closeNotebook} tabs={{ ids: tabs, onSwitch: (id) => showNotebook(id), onClose: closeDocTab }} />;
     }
   }
 

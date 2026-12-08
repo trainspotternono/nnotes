@@ -1,6 +1,6 @@
 /**
- * pNotes Color Kit (bewusst ohne Weiß #FFFFFF). Gleiche Werte als CSS-Variablen in
- * styles/tokens.css (--pnotes-crimson … --pnotes-slate-900). Alle Theme-, Stift- und Werkzeugfarben stammen von hier.
+ * nNotes Color Kit (bewusst ohne Weiß #FFFFFF). Gleiche Werte als CSS-Variablen in
+ * styles/tokens.css (--nnotes-crimson … --nnotes-slate-900). Alle Theme-, Stift- und Werkzeugfarben stammen von hier.
  */
 export const PALETTE = {
   /** Primärakzent */

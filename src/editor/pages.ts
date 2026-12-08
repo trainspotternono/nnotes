@@ -40,6 +40,7 @@ export function clonePage(src: Page): Page {
     strokes: src.strokes.map((s) => ({ ...s, id: newId(), points: s.points.slice() })),
     objects: src.objects.map((o) => ({ ...structuredClone(o), id: newId() })),
     comments: src.comments.map((c) => ({ ...c, id: newId(), messages: c.messages.map((m) => ({ ...m, id: newId() })) })),
+    ...(src.marks ? { marks: src.marks.map((m) => ({ ...m, id: newId() })) } : {}),
   };
 }
 
@@ -88,6 +89,14 @@ export function rotatePage(pages: Page[], index: number, defaultSize: { w: numbe
       const [x, y] = apply(m, c.x, c.y);
       return { ...c, x, y };
     }),
+    ...(p.marks
+      ? {
+          marks: p.marks.map((k) => {
+            const [x, y] = apply(m, k.x, k.y);
+            return { ...k, x, y };
+          }),
+        }
+      : {}),
   };
   if (!rotation) delete next.rotation;
   return pages.map((x, i) => (i === index ? next : x));
@@ -142,8 +151,8 @@ export function restorePdfBackground(pages: Page[], index: number): Page[] {
 }
 
 /** Inhaltsarten, die „Seite leeren“ einzeln entfernen kann. */
-export type ClearCategory = 'ink' | 'shapes' | 'texts' | 'stickies' | 'images' | 'comments';
-export const CLEAR_CATEGORIES: ClearCategory[] = ['ink', 'shapes', 'texts', 'stickies', 'images', 'comments'];
+export type ClearCategory = 'ink' | 'shapes' | 'texts' | 'stickies' | 'images' | 'comments' | 'marks';
+export const CLEAR_CATEGORIES: ClearCategory[] = ['ink', 'shapes', 'texts', 'stickies', 'images', 'comments', 'marks'];
 
 /** Zu welcher Kategorie gehört ein Objekt? */
 export function objectCategory(o: PageObject): ClearCategory {
@@ -154,7 +163,7 @@ export function objectCategory(o: PageObject): ClearCategory {
 
 /** Anzahl je Kategorie (für den Dialog). */
 export function countPageContent(p: Page): Record<ClearCategory, number> {
-  const c: Record<ClearCategory, number> = { ink: p.strokes.length, shapes: 0, texts: 0, stickies: 0, images: 0, comments: p.comments.length };
+  const c: Record<ClearCategory, number> = { ink: p.strokes.length, shapes: 0, texts: 0, stickies: 0, images: 0, comments: p.comments.length, marks: p.marks?.length ?? 0 };
   for (const o of p.objects) c[objectCategory(o)]++;
   return c;
 }
@@ -171,9 +180,15 @@ export function clearPage(pages: Page[], index: number, cats: Iterable<ClearCate
   const strokes = set.has('ink') ? [] : p.strokes;
   const objects = p.objects.some((o) => set.has(objectCategory(o))) ? p.objects.filter((o) => !set.has(objectCategory(o))) : p.objects;
   const comments = set.has('comments') ? [] : p.comments;
-  const changed = (strokes !== p.strokes && p.strokes.length > 0) || objects !== p.objects || (comments !== p.comments && p.comments.length > 0);
+  const dropMarks = set.has('marks') && !!p.marks?.length;
+  const changed = dropMarks || (strokes !== p.strokes && p.strokes.length > 0) || objects !== p.objects || (comments !== p.comments && p.comments.length > 0);
   if (!changed) return pages;
-  return pages.map((x, i) => (i === index ? { ...x, strokes, objects, comments } : x));
+  return pages.map((x, i) => {
+    if (i !== index) return x;
+    const next = { ...x, strokes, objects, comments };
+    if (dropMarks) delete next.marks;
+    return next;
+  });
 }
 
 /** „Alle Seiten leeren“: wie clearPage, für jede Seite des Dokuments (ein Rückgängig-Schritt). */
@@ -184,7 +199,7 @@ export function clearAllPages(pages: Page[], cats: Iterable<ClearCategory> = CLE
 
 /** Anzahl je Kategorie über mehrere Seiten. */
 export function countContent(pages: Page[]): Record<ClearCategory, number> {
-  const sum: Record<ClearCategory, number> = { ink: 0, shapes: 0, texts: 0, stickies: 0, images: 0, comments: 0 };
+  const sum: Record<ClearCategory, number> = { ink: 0, shapes: 0, texts: 0, stickies: 0, images: 0, comments: 0, marks: 0 };
   for (const p of pages) {
     const c = countPageContent(p);
     for (const k of CLEAR_CATEGORIES) sum[k] += c[k];
@@ -195,4 +210,4 @@ export function countContent(pages: Page[]): Record<ClearCategory, number> {
 /** Keine Tinte/Objekte (Kommentare zählen hier nicht – für Vorschaubilder/Export). */
 export const pageIsEmpty = (p: Page) => p.strokes.length === 0 && p.objects.length === 0;
 /** Gar nichts auf der Seite, auch keine Kommentare. */
-export const pageHasContent = (p: Page) => !pageIsEmpty(p) || p.comments.length > 0;
+export const pageHasContent = (p: Page) => !pageIsEmpty(p) || p.comments.length > 0 || !!p.marks?.length;

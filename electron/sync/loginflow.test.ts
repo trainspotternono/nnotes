@@ -8,7 +8,7 @@ const fetchFn: FetchFn = async (url, init) => {
   const r = await fetch(url, init);
   return { status: r.status, headers: r.headers, text: () => r.text(), arrayBuffer: () => r.arrayBuffer() };
 };
-const UA = 'pNotes/test (Windows)';
+const UA = 'nNotes/test (Windows)';
 const PASS = 'ssoAp-pPass-word0-12345-abcde';
 
 let server: MockServer;
@@ -35,7 +35,7 @@ describe('Login Flow v2', () => {
     expect(id).toBe('a1b2-uuid');
 
     // WebDAV: Pfad mit ID, Anmeldung mit Login-Name
-    const t = await testConnection(result.serverUrl, id, result.appPassword, '/pNotes-Sync', fetchFn, result.loginName);
+    const t = await testConnection(result.serverUrl, id, result.appPassword, '/nNotes-Sync', fetchFn, result.loginName);
     expect(t.ok).toBe(true);
 
     expect(await revokeAppPassword(result.serverUrl, result.loginName, result.appPassword, fetchFn)).toBe(true);

@@ -117,7 +117,7 @@ export class SyncEngine {
     /** Ziel: WebDAV (Nextcloud/eigener Server) oder Ordner (Google Drive, iCloud, OneDrive …) */
     private readonly dav: RemoteStore,
     private readonly store: LocalStore,
-    /** Zielordner, z. B. /pNotes-Sync */
+    /** Zielordner, z. B. /nNotes-Sync */
     private readonly folder: string,
     /** Kennung für das Manifest (Server + Benutzer + Ordner) */
     private readonly targetId: string,
