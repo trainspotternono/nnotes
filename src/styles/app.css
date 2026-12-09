@@ -1150,6 +1150,47 @@ input {
 .jump-mark.unlinked {
   opacity: 0.85;
 }
+/* Einfache Sprungmarke: runde Nummer */
+.jump-mark.simple {
+  justify-content: center;
+  min-width: 2em;
+  padding: 0 0.55em;
+  margin: -1em 0 0 -1em;
+}
+.simple-overview {
+  min-width: 240px;
+  max-width: 360px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.simple-overview .popover-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.simple-doc + .simple-doc {
+  margin-top: var(--space-2);
+}
+.simple-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0;
+}
+.simple-num {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 14px;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(12, 12, 12, 0.3);
+}
+.simple-num:hover {
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
 .jump-mark.editing {
   cursor: move;
 }
@@ -3427,10 +3468,33 @@ input {
 }
 .slide-nav {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  /* über der Zeichenleiste (6), damit die Pfeile überall greifbar bleiben */
+  z-index: 7;
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 2px;
+  touch-action: none;
+  user-select: none;
+}
+.slide-nav-grip {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 44px;
+  border-radius: 14px;
+  background: rgba(12, 12, 12, 0.55);
+  color: rgb(242, 242, 242);
+  opacity: 0.4;
+  cursor: grab;
+  transition: opacity 0.15s;
+}
+.slide-nav-grip:hover,
+.slide-nav.dragging .slide-nav-grip {
+  opacity: 1;
+}
+.slide-nav.dragging,
+.slide-nav.dragging * {
+  cursor: grabbing;
 }
 .slide-nav button {
   display: grid;
@@ -3449,4 +3513,6 @@ input {
 }
 .slide-nav button:disabled {
   opacity: 0.12;
+  /* Ziehen geht auch am gesperrten Pfeil */
+  pointer-events: none;
 }

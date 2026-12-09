@@ -12,12 +12,13 @@ import { Popover, Segmented, Toggle } from '../components/ui';
 import { HIGHLIGHTER_COLORS, INK_COLORS, isLight } from '../lib/colors';
 import { INK_EXTRA, PALETTE } from '../lib/palette';
 import { activeColor, activeWidth, selectTool, STICKY_COLORS, WIDTH_RANGE, type DrawTool, type Tool, type ToolState } from '../ink/tools';
-import { MarkColors } from './JumpMarks';
+import { MarkColors, SimpleMarkOverview, type MarkOption } from './JumpMarks';
+import { simpleChain } from '../lib/marks';
 import { STICKERS } from './media';
 import { CustomColorRow, CustomColorSwatch } from '../components/CustomColor';
 import { t, tk } from '../i18n';
 
-type Pop = { kind: 'color' | 'width' | 'options' | 'dash' | 'sticker' | 'textColor' | 'textBg'; anchor: DOMRect } | null;
+type Pop = { kind: 'color' | 'width' | 'options' | 'dash' | 'sticker' | 'textColor' | 'textBg' | 'simpleMarks'; anchor: DOMRect } | null;
 
 export interface PaletteActions {
   onClearPage(): void;
@@ -33,6 +34,9 @@ export interface PaletteActions {
   onStickyStyle(patch: Partial<ToolState['sticky']>): void;
   /** Anzahl aller Sprungmarken der Bibliothek */
   markCount: number;
+  /** alle Sprungmarken der Bibliothek (für die Übersicht der einfachen Marken je Farbe) */
+  markOptions: MarkOption[];
+  onGoMark(o: MarkOption): void;
   onManageMarks(): void;
   commentsOpen: boolean;
   openComments: number;
@@ -379,11 +383,37 @@ export function ToolPalette({
       {/* ---------------- Sprungmarke */}
       {tl === 'mark' && (
         <>
-          <MarkColors value={tools.mark.color} onPick={(color) => setTools((s) => ({ ...s, mark: { color } }))} testPrefix="mark-color" />
-          <button className="chip" onClick={actions.onManageMarks} data-testid="manage-marks">
-            <Signpost size={14} /> {t('Alle Sprungmarken ({n})', { n: actions.markCount })}
-          </button>
-          <span className="tool-hint">{t('Tippen = neue Marke · Marke antippen = bearbeiten · Ziehen = verschieben · Mit jedem anderen Werkzeug springt ein Klick zum Ziel')}</span>
+          <Segmented
+            value={tools.mark.simple ? 'simple' : 'full'}
+            options={[
+              { id: 'full', label: t('Ausführlich') },
+              { id: 'simple', label: t('Einfach') },
+            ]}
+            onChange={(m) => setTools((s) => ({ ...s, mark: { ...s.mark, simple: m === 'simple' } }))}
+            testId="mark-mode"
+          />
+          <MarkColors value={tools.mark.color} onPick={(color) => setTools((s) => ({ ...s, mark: { ...s.mark, color } }))} testPrefix="mark-color" />
+          {tools.mark.simple ? (
+            (() => {
+              const chain = simpleChain(actions.markOptions, tools.mark.color);
+              const docs = new Set(chain.map((o) => o.notebookId)).size;
+              return (
+                <button className="chip" onClick={(e) => setPop({ kind: 'simpleMarks', anchor: e.currentTarget.getBoundingClientRect() })} data-testid="simple-marks-chip">
+                  <span className="mark-dot" style={{ background: tools.mark.color }} />
+                  {chain.length ? t('{n} in {d} Dok. · nächste: {next}', { n: chain.length, d: docs, next: chain[chain.length - 1].seq! + 1 }) : t('Noch keine · nächste: 1')}
+                </button>
+              );
+            })()
+          ) : (
+            <button className="chip" onClick={actions.onManageMarks} data-testid="manage-marks">
+              <Signpost size={14} /> {t('Alle Sprungmarken ({n})', { n: actions.markCount })}
+            </button>
+          )}
+          <span className="tool-hint">
+            {tools.mark.simple
+              ? t('Tippen = nächste Nummer setzen · Mit jedem anderen Werkzeug springt ein Klick zur nächsten Nummer derselben Farbe')
+              : t('Tippen = neue Marke · Marke antippen = bearbeiten · Ziehen = verschieben · Mit jedem anderen Werkzeug springt ein Klick zum Ziel')}
+          </span>
         </>
       )}
 
@@ -543,6 +573,19 @@ export function ToolPalette({
           )}
           <div className="popover-sep" />
           <Toggle label={t('Mit Finger zeichnen')} checked={tools.fingerDraws} onChange={(v) => setTools((s) => ({ ...s, fingerDraws: v }))} />
+        </Popover>
+      )}
+
+      {pop?.kind === 'simpleMarks' && (
+        <Popover anchor={pop.anchor} onClose={close} testId="simple-marks-popover">
+          <SimpleMarkOverview
+            options={actions.markOptions}
+            color={tools.mark.color}
+            onGo={(o) => {
+              close();
+              actions.onGoMark(o);
+            }}
+          />
         </Popover>
       )}
 

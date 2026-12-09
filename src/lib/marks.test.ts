@@ -3,7 +3,7 @@ import type { JumpMark, LibraryData, NotebookMeta, Page } from '../../shared/typ
 import { clearPage, clonePage, countPageContent, pageHasContent, rotatePage } from '../editor/pages';
 import { packNoahpalle, unpackNoahpalle } from '../export/noahpalle';
 import { newPage, normalizeContent } from './notebook';
-import { addMark, findMark, linkBack, MARK_COLORS, markRefs, normalizeMarks, resolveJump, sameRefs, updateMark } from './marks';
+import { addMark, findMark, linkBack, MARK_COLORS, markRefs, nextInChain, nextSeq, normalizeMarks, resolveJump, sameRefs, simpleChain, updateMark } from './marks';
 
 const mark = (id: string, extra: Partial<JumpMark> = {}): JumpMark => ({ id, x: 10, y: 20, name: id, color: MARK_COLORS[0], ...extra });
 const page = (...marks: JumpMark[]): Page => ({ ...newPage('blank'), ...(marks.length ? { marks } : {}) });
@@ -65,5 +65,31 @@ describe('Sprungmarken', () => {
     const io = { getPdf: async () => null, putPdf: async () => 'b'.repeat(40) };
     const bytes = await packNoahpalle({ title: 'T', format: 'A4', orientation: 'portrait', paperColor: 'white', template: 'blank', coverColor: null }, [p], io);
     expect((await unpackNoahpalle(bytes, io)).pages[0].marks).toEqual(p.marks);
+  });
+});
+
+describe('Einfache Sprungmarken (Nummer je Farbe)', () => {
+  const [blue, green] = MARK_COLORS;
+  const o = (markId: string, color: string, seq?: number) => ({ markId, color, seq });
+  const all = [o('a', blue, 1), o('b', blue, 2), o('g1', green, 1), o('c', blue.toLowerCase(), 4), o('full', blue)];
+
+  it('jede Farbe zählt eigene Nummern, ausführliche Marken zählen nicht mit', () => {
+    expect(simpleChain(all, blue).map((m) => m.markId)).toEqual(['a', 'b', 'c']);
+    expect(nextSeq(all, blue)).toBe(5);
+    expect(nextSeq(all, green)).toBe(2);
+    expect(nextSeq(all, '#123456')).toBe(1);
+  });
+
+  it('springt zur nächsten Nummer, überspringt Lücken und beginnt nach der letzten wieder bei 1', () => {
+    expect(nextInChain(all, blue, 1, 'a')?.markId).toBe('b');
+    expect(nextInChain(all, blue, 2, 'b')?.markId).toBe('c');
+    expect(nextInChain(all, blue, 4, 'c')?.markId).toBe('a');
+    expect(nextInChain(all, green, 1, 'g1')).toBeNull();
+  });
+
+  it('Nummer bleibt beim Laden und im Verzeichnis erhalten', () => {
+    const m = mark('s', { seq: 3, name: '3' });
+    expect(normalizeMarks([m, { ...mark('x'), seq: -1 }])).toEqual([m, mark('x')]);
+    expect(markRefs([page(m)])[0].seq).toBe(3);
   });
 });

@@ -5,7 +5,7 @@ import type { JumpMark, JumpTarget, Page } from '../../shared/types';
 import { CustomColorSwatch } from '../components/CustomColor';
 import { Modal, Toggle } from '../components/ui';
 import { t } from '../i18n';
-import { MARK_COLORS, MARK_FONT, MARK_NAME_MAX } from '../lib/marks';
+import { MARK_COLORS, MARK_FONT, MARK_NAME_MAX, simpleChain } from '../lib/marks';
 import { inkOn } from '../lib/palette';
 import type { Layout } from './layout';
 import { contactSizeOf, isPalmSize, penNear } from './palmGuard';
@@ -68,11 +68,13 @@ export const MarkLayer = memo(function MarkLayer({
         return page.marks.map((m) => {
           const d = drag?.id === m.id ? drag : null;
           const tg = m.target && (names.get(m.target.markId) ?? m.target);
-          const tip = tg ? t('{name} → {target} ({notebook})', { name: m.name, target: tg.name, notebook: tg.notebook }) : t('{name} (noch ohne Ziel)', { name: m.name });
+          const tip = m.seq
+            ? t('Einfache Sprungmarke {n} – antippen springt zur nächsten Nummer dieser Farbe', { n: m.seq })
+            : tg ? t('{name} → {target} ({notebook})', { name: m.name, target: tg.name, notebook: tg.notebook }) : t('{name} (noch ohne Ziel)', { name: m.name });
           return (
             <button
               key={m.id}
-              className={`jump-mark${m.target ? '' : ' unlinked'}${editing ? ' editing' : ''}${flash === m.id ? ' flash' : ''}${m.x > rect.w * 0.7 ? ' flip' : ''}`}
+              className={`jump-mark${m.seq ? ' simple' : m.target ? '' : ' unlinked'}${editing ? ' editing' : ''}${flash === m.id ? ' flash' : ''}${!m.seq && m.x > rect.w * 0.7 ? ' flip' : ''}`}
               style={{
                 left: offsetX + (rect.x + m.x) * zoom + (d?.dx ?? 0),
                 top: offsetY + (rect.y + m.y) * zoom + (d?.dy ?? 0),
@@ -83,6 +85,7 @@ export const MarkLayer = memo(function MarkLayer({
               title={tip}
               data-testid="jump-mark"
               data-mark-name={m.name}
+              data-mark-seq={m.seq}
               onPointerDown={(e) => {
                 suppressClick.current = e.pointerType === 'touch' && (penNear(performance.now(), penSeenAt.current) || isPalmSize(contactSizeOf(e), palmThreshold));
                 if (e.button !== 0 || suppressClick.current) return;
@@ -117,7 +120,7 @@ export const MarkLayer = memo(function MarkLayer({
                 const skip = suppressClick.current;
                 suppressClick.current = false;
                 if (skip) return;
-                if (editing || !m.target) onEdit(m);
+                if (editing || (!m.target && !m.seq)) onEdit(m);
                 else onActivate(m);
               }}
               onContextMenu={(e) => {
@@ -126,8 +129,8 @@ export const MarkLayer = memo(function MarkLayer({
                 onEdit(m);
               }}
             >
-              {m.target ? <ArrowUpRight size="1.2em" strokeWidth={2.4} /> : <MapPin size="1.2em" strokeWidth={2.2} />}
-              <span>{m.name}</span>
+              {m.seq ? null : m.target ? <ArrowUpRight size="1.2em" strokeWidth={2.4} /> : <MapPin size="1.2em" strokeWidth={2.2} />}
+              <span>{m.seq ?? m.name}</span>
             </button>
           );
         });
@@ -145,9 +148,11 @@ export interface MarkOption extends JumpTarget {
   here: boolean;
   /** wohin diese Marke selbst springt */
   target?: JumpTarget;
+  /** einfache Sprungmarke: Nummer innerhalb der Farbe */
+  seq?: number;
 }
 
-export type EditableMark = Pick<JumpMark, 'id' | 'name' | 'color' | 'target'>;
+export type EditableMark = Pick<JumpMark, 'id' | 'name' | 'color' | 'target' | 'seq'>;
 
 const optionKey = (o: { notebookId: string; markId: string }) => `${o.notebookId}/${o.markId}`;
 
@@ -202,9 +207,10 @@ export function MarkManager({
                   <button className="mark-option" onClick={() => onGo(o)} title={t('Zu dieser Marke gehen')} data-testid="mark-row-go">
                     <span className="mark-dot" style={{ background: o.color }} />
                     <span className="mark-row-text">
-                      <span>{o.name}</span>
+                      <span>{o.seq ? t('Einfache Sprungmarke {n}', { n: o.seq }) : o.name}</span>
                       <small className={o.target && !known ? 'missing' : ''}>
-                        {!tg ? t('ohne Ziel') : known ? `→ ${tg.name} (${tg.notebook})` : t('→ {name} („{notebook}“ nicht gefunden)', { name: tg.name, notebook: tg.notebook })}
+                        {o.seq ? t('springt zur nächsten Nummer dieser Farbe') : null}
+                        {o.seq ? null : !tg ? t('ohne Ziel') : known ? `→ ${tg.name} (${tg.notebook})` : t('→ {name} („{notebook}“ nicht gefunden)', { name: tg.name, notebook: tg.notebook })}
                       </small>
                     </span>
                     <small>{t('Seite {n}', { n: o.page + 1 })}</small>
@@ -245,6 +251,7 @@ export function MarkDialog({
   onJump?: () => void;
   onClose: () => void;
 }) {
+  const simple = !!mark?.seq;
   const [name, setName] = useState(mark?.name ?? defaultName);
   const [color, setColor] = useState(mark?.color ?? defaultColor);
   const [target, setTarget] = useState<JumpTarget | null>(mark?.target ?? null);
@@ -260,7 +267,7 @@ export function MarkDialog({
   const selected = target && (options.find((o) => optionKey(o) === optionKey(target)) ?? options.find((o) => o.markId === target.markId));
   const groups = useMemo(() => groupOptions(options, query), [options, query]);
 
-  const ok = name.trim().length > 0;
+  const ok = simple || name.trim().length > 0;
   const save = () => {
     if (!ok) return;
     const tg = selected ? { markId: selected.markId, notebookId: selected.notebookId, name: selected.name, notebook: selected.notebook } : target;
@@ -270,7 +277,7 @@ export function MarkDialog({
 
   return (
     <Modal
-      title={mark ? t('Sprungmarke bearbeiten') : t('Neue Sprungmarke')}
+      title={simple ? t('Einfache Sprungmarke {n}', { n: mark!.seq! }) : mark ? t('Sprungmarke bearbeiten') : t('Neue Sprungmarke')}
       onClose={onClose}
       width={480}
       testId="mark-dialog"
@@ -309,6 +316,16 @@ export function MarkDialog({
         </>
       }
     >
+      {simple ? (
+        <>
+          <div className="field">
+            <span className="field-label">{t('Farbe')}</span>
+            <MarkColors value={color} onPick={setColor} testPrefix="mark-dialog-color" />
+            <span className="field-hint">{t('Andere Farbe = die Marke bekommt dort die nächste freie Nummer.')}</span>
+          </div>
+        </>
+      ) : (
+      <>
       <label className="field">
         <span className="field-label">{t('Name')}</span>
         <input ref={input} className="input" value={name} maxLength={MARK_NAME_MAX} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} data-testid="mark-name" />
@@ -356,6 +373,8 @@ export function MarkDialog({
         {options.length === 0 && <span className="field-hint">{t('Noch keine andere Marke vorhanden: Speichere diese und setze die zweite an der gewünschten Stelle – auch in einem anderen Dokument.')}</span>}
       </div>
       {selected && <Toggle label={t('Zielmarke springt hierher zurück (falls sie noch kein Ziel hat)')} checked={back} onChange={setBack} testId="mark-back" />}
+      </>
+      )}
     </Modal>
   );
 }
@@ -370,6 +389,36 @@ export function MarkColors({ value, onPick, testPrefix }: { value: string; onPic
         </button>
       ))}
       <CustomColorSwatch value={value} active={!MARK_COLORS.some((c) => c.toLowerCase() === value.toLowerCase())} onPick={onPick} testId={`${testPrefix}-custom`} />
+    </div>
+  );
+}
+
+/** Einfache Sprungmarken der gewählten Farbe: welche Nummer liegt in welchem Dokument (Werkzeugleiste). */
+export function SimpleMarkOverview({ options, color, onGo }: { options: MarkOption[]; color: string; onGo: (o: MarkOption) => void }) {
+  const chain = simpleChain(options, color);
+  const docs = new Map<string, MarkOption[]>();
+  for (const o of chain) docs.set(o.notebookId, [...(docs.get(o.notebookId) ?? []), o]);
+  return (
+    <div className="simple-overview" data-testid="simple-overview">
+      <div className="popover-title">
+        <span className="mark-dot" style={{ background: color }} /> {t('Einfache Sprungmarken dieser Farbe')}
+      </div>
+      {chain.length === 0 ? (
+        <p className="popover-note">{t('Noch keine Marke in dieser Farbe. Tippe auf die Seite – die erste bekommt die Nummer 1.')}</p>
+      ) : (
+        [...docs.values()].map((g) => (
+          <div key={g[0].notebookId} className="simple-doc" data-testid="simple-doc" data-notebook={g[0].notebook}>
+            <div className="mark-group">{g[0].here ? t('{name} (dieses Dokument)', { name: g[0].notebook }) : g[0].notebook}</div>
+            <div className="simple-nums">
+              {g.map((o) => (
+                <button key={o.markId} className="simple-num" style={{ background: o.color, color: inkOn(o.color) }} title={t('Nummer {n} · Seite {p}', { n: o.seq!, p: o.page + 1 })} onClick={() => onGo(o)} data-testid="simple-num">
+                  {o.seq}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))
+      )}
     </div>
   );
 }

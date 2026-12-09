@@ -178,6 +178,12 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 - **Dokumentformat:** nNotes speichert `.nnotes` (`application/vnd.nnotes.document+zip`). App-spezifische Kennungen stehen in `shared/brand.ts`.
 - **Installer:** `npm run dist` → `release\nNotes-<Version>-Setup.exe` (Deutsch/Englisch, Installationsort wählbar, Startmenü + Desktop, `.nnotes`-Zuordnung, Deinstallation über „Apps“, Notizen bleiben erhalten) und `release\nNotes-<Version>-portable.exe`. Grafiken: `npm run assets` (erzeugt `build\icon.ico`, `build\installerSidebar.bmp`); Deinstallations-Ergänzung in `build\installer.nsh`.
 
+## Neu in 0.9.0: einfache Sprungmarken, Zwei-Finger-Skalieren, verschiebbare Blätter-Pfeile
+
+- **Formen und Haftnotizen mit zwei Fingern skalieren:** Ersten Finger auf ein Rechteck/eine Form (geschlossene Formen auch innen) oder eine Haftnotiz legen, zweiten dazunehmen und auseinander-/zusammenziehen – das Objekt wird größer/kleiner und wandert mit den Fingern, statt dass die Seite zoomt. Bei Haftnotizen wächst nur das Papier; Schrift und Handschrift behalten ihre Größe (Mindestgröße bleibt). Gruppen werden als Ganzes skaliert, ein Strg+Z nimmt die Geste zurück. Liegt der erste Finger auf freier Fläche, zoomt die Geste wie bisher (`src/tools/objectPinch.ts`).
+- **Einfache Sprungmarken:** Im Sprungmarken-Werkzeug (Taste **J**) oben zwischen „Ausführlich“ (wie bisher: Name, Farbe, Ziel) und „Einfach“ umschalten. Einfach = nur Farbe wählen und tippen; die Marke bekommt ohne Dialog die nächste Nummer dieser Farbe (1, 2, 3 …). Jede Farbe ist eine eigene Kette über alle Dokumente: Klick auf Nummer *n* springt zur nächsthöheren Nummer derselben Farbe (nach der letzten wieder zur ersten, Lücken durch gelöschte Marken werden übersprungen) und öffnet dazu bei Bedarf das andere Dokument; „Zurück“ in der Meldung führt zurück. Der Knopf neben den Farben („3 in 2 Dok. · nächste: 4“) klappt eine Übersicht auf, in welchem Dokument welche Nummern der gewählten Farbe liegen – Antippen springt hin. Mit dem Werkzeug antippen öffnet einen kleinen Dialog (Farbe ändern = nächste freie Nummer der neuen Farbe, Löschen, Springen). Gespeichert als `seq` an der Marke (`pages[].marks[].seq`, auch im Verzeichnis `NotebookMeta.marks`).
+- **Vollbild:** Die Pfeile zum Blättern lassen sich am Griff dazwischen (oder an den Pfeilen selbst) frei verschieben. Die Lage wird gemerkt, Doppelklick auf den Griff setzt sie zurück nach unten rechts.
+
 ## Neu in 0.8.0: Doppelklick-Zoom
 
 - **Doppelklick auf die Seite** (Maus) oder Doppeltippen (Finger) zoomt auf Seitenbreite, außerhalb des Vollbilds. Nicht mit dem Stift und nicht bei Text, Haftnotiz, Sprungmarke, Kommentar und Radierer (dort zählen schnelle Klicks); Doppelklick auf Text mit „Auswählen“ bearbeitet weiterhin den Text.
@@ -186,7 +192,7 @@ src/ink/    geometry.ts (Druck, Glättung, Strichmuster), shapes.ts (Formenerken
 
 ## Neu in 0.7.0: Vollbild zum Präsentieren
 
-- **Vollbild (F11):** Im Editor zeigt das Vollbild nur die aktuelle Seite bildschirmfüllend und die verschiebbare Zeichenleiste. Blättern: Pfeile unten rechts, Pfeiltasten oder Bild↑/Bild↓ (auch Presenter). Beenden: F11, Esc oder der Knopf am Ende der Zeichenleiste.
+- **Vollbild (F11):** Im Editor zeigt das Vollbild nur die aktuelle Seite bildschirmfüllend und die verschiebbare Zeichenleiste. Blättern: Pfeile unten rechts (am Griff dazwischen frei verschiebbar, Doppelklick setzt sie zurück), Pfeiltasten oder Bild↑/Bild↓ (auch Presenter). Beenden: F11, Esc oder der Knopf am Ende der Zeichenleiste.
 
 ## Neu in 0.6.0: Sprungmarken
 

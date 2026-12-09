@@ -43,6 +43,15 @@ export interface InkInput {
   allowTwoFingerNav?(): boolean;
   /** Handflächen-Schwelle in px (Kontaktgröße), für die Handballen-Erkennung beim Verschieben */
   palmThreshold?(): number;
+  /** Zwei Finger, der erste auf einer Form/Haftnotiz: Objekt skalieren statt zoomen (a = erster Finger, Dokument-pt) */
+  objectPinch?(a: { x: number; y: number }, b: { x: number; y: number }, ctx: InkContext): ObjectPinch | null;
+}
+
+/** Laufendes Skalieren eines Objekts mit zwei Fingern */
+export interface ObjectPinch {
+  update(a: { x: number; y: number }, b: { x: number; y: number }): void;
+  end(): void;
+  cancel(): void;
 }
 
 /** Zwei Touch-Kontakte innerhalb dieses Zeitfensters und Abstands gelten als Zoom/Verschieben. */
@@ -371,6 +380,8 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     /** armed = Totzone überschritten, erst dann wird wirklich verschoben */
     pan: { id: number; x: number; y: number; left: number; top: number; armed: boolean } | null;
     pinch: { dist: number; zoom: number; dx: number; dy: number } | null;
+    /** Zwei-Finger-Skalieren eines Objekts (statt Zoom): beteiligte Finger in Reihenfolge */
+    objPinch: { h: ObjectPinch; ids: [number, number] } | null;
     /** laufende Zeichen-/Werkzeug-Gesten: pointerId → Typ, Startzeit, letzte Position (Multi-Touch) */
     ink: Map<number, { type: string; t: number; x: number; y: number }>;
     /** Handballen-Erkennung: letztes Stift-Signal (auch Schweben), ignorierte Kontakte, Start des Touch-Verschiebens */
@@ -380,7 +391,7 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
     maxSize: number;
     /** letzter kurzer Klick/Tipp (für Doppelklick) */
     tap: { id: number; type: string; x: number; y: number; t: number; second: boolean } | null;
-  }>({ touches: new Map(), pan: null, pinch: null, ink: new Map(), penSeenAt: -1e9, ignored: new Set(), panOrigin: null, maxSize: 0, tap: null });
+  }>({ touches: new Map(), pan: null, pinch: null, objPinch: null, ink: new Map(), penSeenAt: -1e9, ignored: new Set(), panOrigin: null, maxSize: 0, tap: null });
   const spaceDown = useRef(false);
 
   useEffect(() => {
@@ -423,8 +434,24 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
       const r = el.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
+    const toDocPt = (p: { x: number; y: number }) => {
+      const { layout: l, metrics: m } = live.current;
+      return screenToDoc(l, m, { left: el.scrollLeft, top: el.scrollTop }, p.x, p.y);
+    };
     const startPinch = () => {
-      const [a, b] = [...g.touches.values()];
+      const [[ida, a], [idb, b]] = [...g.touches.entries()];
+      // erster Finger auf Form/Haftnotiz → Objekt skalieren
+      const h = ink?.objectPinch?.(toDocPt(a), toDocPt(b), inkCtx());
+      if (h) {
+        momentum.current?.stop();
+        if (g.panOrigin) undoPan();
+        g.objPinch = { h, ids: [ida, idb] };
+        g.pinch = null;
+        g.pan = null;
+        g.panOrigin = null;
+        g.tap = null;
+        return;
+      }
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const { layout: l, metrics: m, zoom: z } = live.current;
       const d = screenToDoc(l, m, { left: el.scrollLeft, top: el.scrollTop }, mid.x, mid.y);
@@ -499,8 +526,8 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         g.tap = { id: e.pointerId, type: tapType, x: p.x, y: p.y, t: now, second: isDouble && isTouch };
         live.current.onTap?.();
       }
-      // Laufende Touch-Navigation (Zoom/Verschieben): weitere Finger gehören dazu
-      if (isTouch && g.pinch) {
+      // Laufende Touch-Navigation (Zoom/Verschieben) oder Objekt-Skalieren: weitere Finger gehören dazu
+      if (isTouch && (g.pinch || g.objPinch)) {
         g.touches.set(e.pointerId, p);
         return;
       }
@@ -587,13 +614,20 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
         const size = contactSizeOf(e);
         g.maxSize = Math.max(g.maxSize, size);
         // Kontakt wächst erst beim Abrollen zur Handfläche → Verschieben zurücknehmen und ignorieren
-        if (isPalmSize(size, palmT()) && !g.pinch) {
+        if (isPalmSize(size, palmT()) && !g.pinch && !g.objPinch) {
           if (g.pan?.id === e.pointerId) undoPan();
           ignoreTouch(e.pointerId);
           return;
         }
       }
       if (g.touches.has(e.pointerId)) g.touches.set(e.pointerId, p);
+      if (g.objPinch) {
+        const [ia, ib] = g.objPinch.ids;
+        const a = g.touches.get(ia);
+        const b = g.touches.get(ib);
+        if (a && b) g.objPinch.h.update(toDocPt(a), toDocPt(b));
+        return;
+      }
       if (g.pinch && g.touches.size >= 2) {
         const [a, b] = [...g.touches.values()];
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -643,6 +677,17 @@ export const PageStage = forwardRef<StageHandle, Props>(function PageStage(
           g.pan = null;
           return;
         }
+      }
+      if (g.objPinch) {
+        if (g.objPinch.ids.includes(e.pointerId)) {
+          const { h } = g.objPinch;
+          g.objPinch = null;
+          if (cancelled) h.cancel();
+          else h.end();
+        }
+        // restliche Finger verschieben danach nicht die Ansicht
+        g.pan = null;
+        return;
       }
       if (g.pinch && g.touches.size < 2) {
         g.pinch = null;

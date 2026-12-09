@@ -2480,7 +2480,299 @@ const sprungmarkenScenario: Scenario = async (c) => {
   c.steps.push('Übersicht: suchen, umbenennen, löschen + rückgängig in nicht geöffnetem Dokument, anspringen');
 };
 
-const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario, sprungmarken: sprungmarkenScenario, vollbild: vollbildScenario, whiteboard: whiteboardScenario, farben: farbenScenario, anleitung: anleitungScenario, guide: guideScenario, sicherheit: sicherheitScenario };
+/** Einfache Sprungmarken: nur Farbe, laufende Nummer je Farbe, Kette über Dokumente, Übersicht je Farbe. */
+const einfacheMarkenScenario: Scenario = async (c) => {
+  await js(c, `['pw.tools.v3', 'pw.tabs'].forEach((k) => localStorage.removeItem(k))`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  type Mark = { id: string; name: string; color: string; seq?: number };
+  type Lib = { notebooks: { id: string; title: string }[] };
+  const nb = (title: string) => readJsonFile<Lib>(path.join(c.dataDir, 'library.json'))!.notebooks.find((n) => n.title === title)!;
+  const marks = (title: string) => readJsonFile<{ pages: { marks?: Mark[] }[] }>(path.join(c.dataDir, 'notebooks', `${nb(title).id}.json`))!.pages.flatMap((p) => p.marks ?? []);
+  const sel = (seq: number, color: string) => `[data-testid=jump-mark][data-mark-seq="${seq}"][style*=${JSON.stringify(color)}]`;
+  const editorShows = (title: string) => waitUntil(c, `document.querySelector('[data-testid=editor]') && document.querySelector('.editor-nav').textContent.includes(${JSON.stringify(title)}) && Number(document.querySelector('[data-testid=editor]').dataset.pages) > 0`, `Editor zeigt ${title}`);
+  const tap = async (x: number, y: number) => {
+    c.wc.sendInputEvent({ type: 'mouseMove', x, y });
+    c.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+    c.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    await sleep(150);
+  };
+  const tapSel = async (s: string) => {
+    const [x, y] = await js<[number, number]>(c, `(() => { const r = document.querySelector(${JSON.stringify(s)}).getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; })()`);
+    await tap(x, y);
+  };
+  const BLUE = 'rgb(29, 78, 216)';
+  const GREEN = 'rgb(21, 128, 61)';
+
+  // ---- Dokument A: Modus „Einfach“, zwei blaue Marken und eine grüne → 1, 2 (blau), 1 (grün), ohne Dialog
+  await createNotebook(c, 'Kette A', 'ruled', false);
+  await waitFor(c, '[data-page="0"]');
+  await sleep(300);
+  await click(c, '[data-testid=tool-mark]');
+  await click(c, '[data-testid=mark-mode] button:nth-child(2)');
+  await click(c, '[data-testid=mark-color-1D4ED8]');
+  await tap(560, 380);
+  await waitFor(c, sel(1, BLUE));
+  assert((await count(c, '[data-testid=mark-dialog]')) === 0, 'einfache Marke ohne Dialog gesetzt');
+  await tap(700, 600);
+  await waitFor(c, sel(2, BLUE));
+  await click(c, '[data-testid=mark-color-15803D]');
+  await sleep(300);
+  await tap(420, 520);
+  await sleep(500);
+  await waitFor(c, sel(1, GREEN));
+  await sleep(1000);
+  const a = marks('Kette A');
+  assert(a.map((m) => `${m.color}:${m.seq}`).join() === '#1D4ED8:1,#1D4ED8:2,#15803D:1', `Nummern je Farbe (${a.map((m) => `${m.color}:${m.seq}`)})`);
+  await screenshot(c, 'einfache-marken-seite');
+  c.steps.push('Einfach-Modus: Marken ohne Dialog, blau 1, 2 und grün 1');
+
+  // ---- Dokument B: blaue Marke bekommt Nummer 3 (Zählung über Dokumente)
+  await click(c, '[data-testid=editor-back]');
+  await waitFor(c, '[data-testid=library]');
+  await createNotebook(c, 'Kette B', 'blank', false);
+  await waitFor(c, '[data-page="0"]');
+  await sleep(300);
+  await key(c, 'j');
+  await click(c, '[data-testid=mark-color-1D4ED8]');
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=simple-marks-chip]').textContent.includes('3')`), 'Werkzeugleiste nennt nächste Nummer 3');
+  await tap(600, 420);
+  await waitFor(c, sel(3, BLUE));
+  await sleep(800);
+  assert(marks('Kette B')[0]?.seq === 3, 'blaue Marke in Dokument B hat Nummer 3');
+
+  // ---- Übersicht der Farbe: in welchem Dokument liegen welche Nummern
+  await click(c, '[data-testid=simple-marks-chip]');
+  await waitFor(c, '[data-testid=simple-overview]');
+  const ov = await js<string[]>(c, `[...document.querySelectorAll('[data-testid=simple-doc]')].map((d) => d.dataset.notebook + ':' + [...d.querySelectorAll('[data-testid=simple-num]')].map((b) => b.textContent).join('/'))`);
+  assert(ov.sort().join() === 'Kette A:1/2,Kette B:3', `Übersicht je Dokument (${ov})`);
+  await screenshot(c, 'einfache-marken-uebersicht');
+  await key(c, 'Escape');
+  c.steps.push(`Übersicht Blau: ${ov.join(' · ')}`);
+
+  // ---- Springen: 3 (B) → 1 (A, wird geöffnet) → 2 (A) → 3 (B)
+  await key(c, 'v');
+  await tapSel(sel(3, BLUE));
+  await editorShows('Kette A');
+  await waitFor(c, `${sel(1, BLUE)}.flash`);
+  await sleep(500);
+  await tapSel(sel(1, BLUE));
+  await waitFor(c, `${sel(2, BLUE)}.flash`);
+  await sleep(500);
+  await tapSel(sel(2, BLUE));
+  await editorShows('Kette B');
+  await waitFor(c, `${sel(3, BLUE)}.flash`);
+  c.steps.push('Kette Blau: 3 (B) → 1 (A) → 2 (A) → 3 (B), Dokumente werden automatisch geöffnet');
+
+  // ---- Grün hat eine eigene Kette (nur eine Marke → Hinweis, kein Sprung)
+  await key(c, 'j');
+  await click(c, '[data-testid=mark-color-15803D]');
+  await sleep(300);
+  await tap(600, 560);
+  await waitFor(c, sel(2, GREEN));
+  await sleep(800);
+  assert(marks('Kette B').some((m) => m.color === '#15803D' && m.seq === 2), 'grün zählt eigenständig weiter (2)');
+
+  // ---- Umfärben im Dialog: grüne 2 wird blau → bekommt blau 4
+  await tapSel(sel(2, GREEN));
+  await waitFor(c, '[data-testid=mark-dialog]');
+  assert((await count(c, '[data-testid=mark-name]')) === 0, 'Dialog der einfachen Marke ohne Namensfeld');
+  await click(c, '[data-testid=mark-dialog-color-1D4ED8]');
+  await click(c, '[data-testid=mark-save]');
+  await waitFor(c, sel(4, BLUE));
+  await sleep(800);
+  assert(marks('Kette B').some((m) => m.color === '#1D4ED8' && m.seq === 4), 'umgefärbt: blau 4');
+
+  // ---- Modus zurück auf „Ausführlich“: Tippen öffnet wieder den Dialog
+  await click(c, '[data-testid=mark-mode] button:nth-child(1)');
+  await tap(400, 500);
+  await waitFor(c, '[data-testid=mark-dialog]');
+  assert((await count(c, '[data-testid=mark-name]')) === 1, 'ausführliche Marke mit Namen');
+  await key(c, 'Escape');
+  c.steps.push('Umfärben vergibt die nächste Nummer der neuen Farbe; „Ausführlich“ nutzt wieder den Dialog');
+};
+
+/** Rechteck und Haftnotiz mit zwei Fingern skalieren (erster Finger auf dem Objekt); daneben zoomt die Geste wie bisher. */
+const pinchObjektScenario: Scenario = async (c) => {
+  await js(c, `['pw.tools.v3', 'pw.tabs'].forEach((k) => localStorage.removeItem(k))`);
+  await reload(c);
+  await waitFor(c, '[data-testid=library]');
+  type Obj = { id: string; type: string; sticky?: boolean; points?: number[]; w?: number; h?: number; size?: number; text?: string };
+  const file = () => {
+    const lib = readJsonFile<{ notebooks: { id: string; title: string }[] }>(path.join(c.dataDir, 'library.json'))!;
+    const id = lib.notebooks.find((n) => n.title === 'Pinch-Test')!.id;
+    return readJsonFile<{ pages: { objects: Obj[] }[] }>(path.join(c.dataDir, 'notebooks', `${id}.json`))!.pages[0].objects;
+  };
+  const rectW = () => {
+    const p = file().find((o) => o.type === 'shape')!.points!;
+    const xs = p.filter((_, i) => i % 2 === 0);
+    return Math.max(...xs) - Math.min(...xs);
+  };
+  const note = () => file().find((o) => o.sticky)!;
+  const zoom = async () => Number(await js<string>(c, `document.querySelector('.stage').dataset.zoom`));
+  /** erster Finger bei (x, y), zweiter `gap` px rechts daneben; beide gehen je `spread` px auseinander */
+  const pinch = (x: number, y: number, gap: number, spread: number) =>
+    touchPaths(c, [
+      { id: 21, pts: Array.from({ length: 13 }, (_, i) => [Math.round(x - (spread * i) / 12), y] as [number, number]) },
+      { id: 22, pts: Array.from({ length: 13 }, (_, i) => [Math.round(x + gap + (spread * i) / 12), y] as [number, number]) },
+    ]);
+
+  await createNotebook(c, 'Pinch-Test', 'blank', false);
+  await waitFor(c, '[data-page="0"]');
+  await sleep(400);
+  const r = await js<{ x: number; y: number }>(c, `(() => { const r = document.querySelector('[data-page="0"]').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y) }; })()`);
+
+  // ---- Rechteck (Formen-Werkzeug), ungefüllt
+  await key(c, 's');
+  const cx = r.x + 260;
+  const cy = r.y + 200;
+  const corners: [number, number][] = [[cx - 80, cy - 50], [cx + 80, cy - 50], [cx + 80, cy + 50], [cx - 80, cy + 50], [cx - 80, cy - 50]];
+  const rect: [number, number][] = [];
+  for (let s = 0; s < 4; s++) for (let i = 0; i < 20; i++) rect.push([Math.round(corners[s][0] + ((corners[s + 1][0] - corners[s][0]) * i) / 20), Math.round(corners[s][1] + ((corners[s + 1][1] - corners[s][1]) * i) / 20)]);
+  rect.push(corners[0]);
+  await dragHold(c, rect, 0);
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.objects === '1'`, 'Rechteck eingerastet');
+  await key(c, 'p');
+  await sleep(1200);
+  const w0 = rectW();
+  const z0 = await zoom();
+
+  // ---- Erster Finger innen auf dem Rechteck, Finger auseinander → Rechteck wird größer, Seite zoomt nicht
+  await pinch(cx - 20, cy, 40, 30);
+  await sleep(1200);
+  const w1 = rectW();
+  const z1 = await zoom();
+  assert(Math.abs(z1 - z0) < 1e-3, `Seite zoomt nicht (${z0} → ${z1})`);
+  assert(w1 > w0 * 1.8 && w1 < w0 * 3, `Rechteck skaliert (${w0.toFixed(0)} → ${w1.toFixed(0)} pt)`);
+  assert(await js<boolean>(c, `document.querySelector('[data-testid=editor]').dataset.strokes === '0'`), 'keine Striche durch die Geste');
+  await screenshot(c, 'pinch-rechteck');
+  c.steps.push(`Rechteck mit zwei Fingern: Breite ${w0.toFixed(0)} → ${w1.toFixed(0)} pt, Zoom unverändert`);
+
+  // ---- Rückgängig = ein Schritt
+  await key(c, 'z', ['control']);
+  await sleep(1200);
+  assert(Math.abs(rectW() - w0) < 0.5, 'Strg+Z nimmt das Skalieren in einem Schritt zurück');
+
+  // ---- Haftnotiz mit Handschrift-freiem Text: Papier wächst, Schrift bleibt
+  await key(c, 'n');
+  const nx = r.x + 300;
+  const ny = r.y + 480;
+  await drag(c, [[nx, ny]]);
+  await waitFor(c, '[data-testid=text-editor].sticky-editor');
+  await setInput(c, '[data-testid=text-editor]', 'Notiz');
+  await js(c, `document.querySelector('[data-testid=text-editor]')?.blur()`);
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.objects === '2'`, 'Haftnotiz angelegt');
+  await key(c, 'p');
+  await sleep(1200);
+  const n0 = note();
+  const box = await js<{ x: number; y: number; w: number; h: number }>(c, `(() => { const s = document.querySelector('.stage').getBoundingClientRect(); return { x: s.x, y: s.y, w: s.width, h: s.height }; })()`);
+  const zz = await zoom();
+  // Mitte der Notiz auf dem Bildschirm aus dem Dokument berechnen ist aufwendig → Finger auf die Stelle, an der sie angelegt wurde
+  await pinch(nx - 10, ny, 30, 20);
+  await sleep(1200);
+  const n1 = note();
+  assert(n1.w! > n0.w! * 1.5, `Haftnotiz größer (${n0.w} → ${n1.w?.toFixed(0)})`);
+  assert(n1.size === n0.size, `Schriftgröße bleibt (${n0.size} → ${n1.size})`);
+  assert(Math.abs((await zoom()) - zz) < 1e-3, 'Seite zoomt nicht');
+  await screenshot(c, 'pinch-haftnotiz');
+  c.steps.push(`Haftnotiz mit zwei Fingern: ${n0.w} → ${n1.w?.toFixed(0)} pt, Schrift ${n1.size} pt bleibt (Bühne ${box.w}×${box.h})`);
+
+  // ---- Auf freier Fläche zoomt die Geste weiterhin
+  await pinch(r.x + 760, r.y + 80, 60, 40);
+  const z2 = await zoom();
+  assert(z2 > zz * 1.2, `freie Fläche: Zwei-Finger-Zoom wie bisher (${zz} → ${z2})`);
+  c.steps.push(`Freie Fläche: Zoom ${zz.toFixed(2)} → ${z2.toFixed(2)}`);
+};
+
+/** Vollbild: Blätter-Pfeile frei verschieben. */
+const blaetternScenario: Scenario = async (c) => {
+  await waitFor(c, '[data-testid=library]');
+  await js(c, `localStorage.removeItem('pw.slideNav')`);
+  await createNotebook(c, 'Blättern', 'blank', false);
+  await waitFor(c, '[data-testid=editor]');
+  for (let i = 0; i < 2; i++) await click(c, '[data-testid=toolbar-add-page]');
+  await waitUntil(c, `document.querySelector('[data-testid=editor]').dataset.pages === '3'`, '3 Seiten');
+  await js(c, `document.querySelector('[data-testid=stage]').scrollTop = 0`);
+  await sleep(500);
+  const fullscreen = async (on: boolean) => {
+    await key(c, 'F11');
+    for (let i = 0; i < 40 && c.win.isFullScreen() !== on; i++) await sleep(100);
+    await waitUntil(c, `document.querySelectorAll('[data-testid=slide-nav]').length === ${on ? 1 : 0}`, `Vollbild ${on ? 'an' : 'aus'}`);
+    await sleep(600);
+  };
+  await fullscreen(true);
+  type Box = { l: number; t: number; r: number; b: number; w: number; h: number };
+  const box = () => js<Box>(c, `(() => { const r = document.querySelector('[data-testid=slide-nav]').getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: innerWidth, h: innerHeight }; })()`);
+  const center = (id: string) => js<[number, number]>(c, `(() => { const r = document.querySelector('[data-testid=${id}]').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
+  const pull = async (id: string, dx: number, dy: number) => {
+    const [x, y] = await center(id);
+    await drag(c, Array.from({ length: 17 }, (_, i) => [Math.round(x + (dx * i) / 16), Math.round(y + (dy * i) / 16)] as [number, number]));
+    await sleep(150);
+    return box();
+  };
+  const near = (a: Box, b: Box) => Math.abs(a.l - b.l) <= 2 && Math.abs(a.t - b.t) <= 2;
+  const atHome = (b: Box) => Math.abs(b.w - 16 - b.r) <= 1 && Math.abs(b.h - 16 - b.b) <= 1;
+  const onPage = (n: number, what: string) => waitUntil(c, `document.querySelector('[data-testid=page]').dataset.page === '${n}'`, what);
+
+  const b0 = await box();
+  assert(atHome(b0), `Start unten rechts (${JSON.stringify(b0)})`);
+  const dx = -Math.round(b0.w / 2);
+  const dy = -Math.round(b0.h / 2);
+  const b1 = await pull('slide-nav-grip', dx, dy);
+  assert(Math.abs(b1.l - b0.l - dx) <= 2 && Math.abs(b1.t - b0.t - dy) <= 2, `folgt dem Griff (${JSON.stringify(b1)})`);
+  await screenshot(c, 'blaettern-verschoben');
+  c.steps.push('Am Griff in die Bildschirmmitte gezogen');
+
+  // Ziehen an den Pfeilen: verschiebt, blättert aber nicht – auch am gesperrten Pfeil
+  const b2 = await pull('slide-next', -120, 60);
+  assert(Math.abs(b2.l - b1.l + 120) <= 2 && Math.abs(b2.t - b1.t - 60) <= 2, `am Weiter-Pfeil gezogen (${JSON.stringify(b2)})`);
+  await sleep(300);
+  await onPage(0, 'Ziehen am Pfeil blättert nicht');
+  const b3 = await pull('slide-prev', 50, -40);
+  assert(Math.abs(b3.l - b2.l - 50) <= 2 && Math.abs(b3.t - b2.t + 40) <= 2, `am gesperrten Pfeil gezogen (${JSON.stringify(b3)})`);
+  await click(c, '[data-testid=slide-next]');
+  await onPage(1, 'Weiter an neuer Stelle');
+  // echter Mausklick über die Eingabe, mit leichtem Wackeln
+  const [nx, ny] = await center('slide-next');
+  await drag(c, [[nx, ny], [nx + 2, ny + 1]]);
+  await onPage(2, 'Klick mit leichtem Wackeln blättert');
+  const [px, py] = await center('slide-prev');
+  await drag(c, [[px, py], [px, py]]);
+  await onPage(1, 'Zurück an neuer Stelle');
+  assert(near(await box(), b3), 'Klicken verschiebt nicht');
+  assert((await strokeCount(c)) === 0, 'beim Verschieben wird nichts gezeichnet');
+  c.steps.push('An den Pfeilen gezogen: verschiebt ohne zu blättern; Klicks blättern an der neuen Stelle');
+
+  await fullscreen(false);
+  await fullscreen(true);
+  assert(near(await box(), b3), 'Lage bleibt nach Verlassen des Vollbilds');
+  await fullscreen(false);
+  await reload(c);
+  await waitUntil(c, `!!document.querySelector('[data-testid=editor], [data-testid=library]')`, 'neu geladen');
+  await sleep(500);
+  if ((await count(c, '[data-testid=editor]')) === 0) await js(c, `[...document.querySelectorAll('[data-testid=item-notebook]')].find((e) => e.textContent.includes('Blättern')).querySelector('[data-testid=item-open]').click()`);
+  await waitFor(c, '[data-testid=page]');
+  await fullscreen(true);
+  assert(near(await box(), b3), 'Lage bleibt nach Neustart der Oberfläche');
+  c.steps.push('Lage wird gemerkt');
+
+  const b4 = await pull('slide-nav-grip', -b0.w, -b0.h);
+  assert(Math.abs(b4.l - 16) <= 1 && Math.abs(b4.t - 16) <= 1, `bleibt links oben sichtbar (${JSON.stringify(b4)})`);
+  const b5 = await pull('slide-nav-grip', Math.round(b0.w / 2), 0);
+  const [gx, gy] = await center('slide-nav-grip');
+  const onTop = await js<boolean>(c, `!!document.elementFromPoint(${gx}, ${gy})?.closest('[data-testid=slide-nav]')`);
+  assert(onTop, `über der Zeichenleiste erreichbar (${JSON.stringify(b5)})`);
+  for (const n of [1, 2]) {
+    c.wc.sendInputEvent({ type: 'mouseDown', x: gx, y: gy, button: 'left', clickCount: n });
+    c.wc.sendInputEvent({ type: 'mouseUp', x: gx, y: gy, button: 'left', clickCount: n });
+  }
+  await sleep(250);
+  assert(atHome(await box()), 'Doppelklick auf den Griff: zurück nach unten rechts');
+  c.steps.push('Bleibt immer sichtbar und greifbar; Doppelklick auf den Griff setzt zurück');
+  await fullscreen(false);
+};
+
+const scenarios: Record<string, Scenario> = { library, editor, draw, shapes, pdf, langplan, dock, sso, features, touch: touchScenario, i18n: i18nScenario, glide: glideScenario, clearpage: clearPageScenario, brand: brandScenario, opencircle: openCircleScenario, cloudsync: cloudSyncScenario, tabs: tabsScenario, werkzeuge: werkzeugeScenario, gruppen: gruppenScenario, sprungmarken: sprungmarkenScenario, einfachemarken: einfacheMarkenScenario, pinchobjekt: pinchObjektScenario, vollbild: vollbildScenario, blaettern: blaetternScenario, whiteboard: whiteboardScenario, farben: farbenScenario, anleitung: anleitungScenario, guide: guideScenario, sicherheit: sicherheitScenario };
 /** Nur auf Anforderung (--smoke=scrollperf), nicht im Gesamtlauf */
 const extraScenarios: Record<string, Scenario> = { scrollperf: scrollPerfScenario };
 

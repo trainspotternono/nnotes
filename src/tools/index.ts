@@ -18,6 +18,9 @@ import { createEraserHandler } from './eraser';
 import { isStylusBarrel, isStylusEraser, routeInput, type Route } from './inputRouting';
 import { createCommentHandler, createLaserHandler, createMarkHandler, createStickyHandler, createTextHandler } from './misc';
 import { createSelectionHandler } from './selection';
+import { minScaleFor, pinchMatrix, pinchRefs, pinchTargetAt } from './objectPinch';
+import { transformItems } from '../editor/doc';
+import { transformFrame } from '../ink/transform';
 import type { Ptr, ToolEnv, ToolHandler, WetItem } from './types';
 
 /** Werkzeuge, die mehrere gleichzeitige Pointer erlauben (je Pointer eine eigene Instanz) */
@@ -167,6 +170,37 @@ export function useToolEngine(env: MutableRefObject<ToolEnv>): ToolEngine {
         a.handler.cancel(a.env);
         wets.current.delete(id);
         env.current.wetAll([...wets.current.values()]);
+      },
+      objectPinch(a, b, ctx) {
+        if (singleBusy()) return null;
+        const rect = ctx.pageAt(a.x, a.y);
+        if (!rect) return null;
+        const e = env.current;
+        const pi = rect.index;
+        const base = e.pages()[pi];
+        const la = { x: a.x - rect.x, y: a.y - rect.y };
+        const lb = { x: b.x - rect.x, y: b.y - rect.y };
+        const target = base && pinchTargetAt(base, la, 10 / ctx.zoom);
+        if (!target) return null;
+        const refs = pinchRefs(base, target);
+        const minScale = minScaleFor(target);
+        // Auswahl mitführen, wenn genau diese Elemente ausgewählt sind
+        const sel0 = e.ui.get().selection;
+        const keepSel = sel0 && sel0.pageIndex === pi && refs.objectIds.every((id) => sel0.refs.objectIds.includes(id)) ? sel0 : null;
+        if (!keepSel) e.ui.set({ selection: null, shapeEdit: null });
+        e.begin();
+        return {
+          update(a1, b1) {
+            const m = pinchMatrix(la, lb, { x: a1.x - rect.x, y: a1.y - rect.y }, { x: b1.x - rect.x, y: b1.y - rect.y }, minScale);
+            e.replace((pages) => transformItems(pages, base, pi, keepSel?.refs ?? refs, m));
+            if (keepSel) e.ui.set({ selection: { ...keepSel, frame: transformFrame(keepSel.frame, m) } });
+          },
+          end: () => e.commit(),
+          cancel: () => {
+            e.rollback();
+            if (keepSel) e.ui.set({ selection: keepSel });
+          },
+        };
       },
       palmThreshold: () => env.current.tools().touch.palmThreshold,
       allowTwoFingerNav: () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpDown, Bookmark, ChevronLeft, ChevronRight, ChevronsDownUp, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FilePlus2, FileText,
+  ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpDown, Bookmark, ChevronsDownUp, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FilePlus2, FileText,
   FileUp, Hash, Maximize, Minimize2, Settings, MessageSquare, MoreHorizontal, MousePointer2, PanelLeft, Presentation, Redo2, RotateCw, Signpost, Trash2, Undo2, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import type { ImageObj, JumpMark, JumpTarget, MarkRef, NotebookMeta, Page, PaperTemplate, ShapeObj, TextObj } from '../../shared/types';
@@ -37,6 +37,7 @@ import { createUiStore, useUi } from './store';
 import { PageWidthIcon } from './PageWidthIcon';
 import { Thumbnails } from './Thumbnails';
 import { TOOL_KEYS, ToolPalette } from './ToolPalette';
+import { SlideNav } from './SlideNav';
 import { ToolDock } from './ToolDock';
 import { StylusIndicator, useStylusMode } from './StylusIndicator';
 import { ClearPageDialog, type ClearScope } from './ClearPageDialog';
@@ -53,7 +54,7 @@ import { resizeSticky, STICKY_MIN } from '../ink/stickyInk';
 import { StickyTemplates } from './StickyTemplates';
 import { applyTemplateToSticky, builtinTemplates, loadCustomTemplates, loadTemplateColors, storeCustomTemplates, storeTemplateColors, templateFromSticky, type StickyTemplate } from './stickyTemplateData';
 import { rotateShapePoints } from '../ink/shapes';
-import { addMark, findMark, linkBack, markRefs, resolveJump, sameRefs, updateMark } from '../lib/marks';
+import { addMark, findMark, linkBack, markRefs, nextInChain, nextSeq, resolveJump, sameColor, sameRefs, updateMark } from '../lib/marks';
 import { MarkDialog, MarkLayer, MarkManager, type EditableMark, type MarkOption } from './JumpMarks';
 
 const pref = {
@@ -745,7 +746,7 @@ export function EditorView({
   const markOptions = useMemo<MarkOption[]>(() => {
     const own = lib.notebooks.find((n) => n.id === meta.id);
     const list = (refs: MarkRef[], id: string, title: string): MarkOption[] =>
-      refs.map((m) => ({ markId: m.id, notebookId: id, name: m.name, notebook: title, color: m.color, page: m.page, here: id === meta.id, target: m.target }));
+      refs.map((m) => ({ markId: m.id, notebookId: id, name: m.name, notebook: title, color: m.color, page: m.page, here: id === meta.id, target: m.target, ...(m.seq ? { seq: m.seq } : {}) }));
     return [
       ...list(markRefs(pages ?? []), meta.id, own?.title ?? meta.title),
       ...lib.notebooks
@@ -829,6 +830,17 @@ export function EditorView({
 
   /** Klick auf eine Marke: zum Ziel springen (öffnet das Dokument bei Bedarf); „Zurück“ führt wieder hierher */
   const followMark = async (m: EditableMark) => {
+    if (m.seq) {
+      // Einfache Marke: zur nächsten Nummer derselben Farbe (über alle Dokumente, nach der letzten wieder zur ersten)
+      const next = nextInChain(markOptions, m.color, m.seq, m.id);
+      if (!next) {
+        toast(t('Noch keine weitere Marke in dieser Farbe – setze die nächste (auch in einem anderen Dokument).'));
+        return;
+      }
+      await openMark(next.notebookId, next.markId);
+      toast(t('Zu Nummer {n} gesprungen{doc}', { n: next.seq!, doc: next.here ? '' : ` (${next.notebook})` }), { label: t('Zurück'), run: () => onJump(meta.id, m.id) });
+      return;
+    }
     const tg = m.target;
     if (!tg) return;
     const r = resolveJump(tg, latestPages.current ?? [], meta.id, lib);
@@ -847,7 +859,7 @@ export function EditorView({
       removed = findMark(p, m.id);
       return removed ? updateMark(p, m.id, () => null) : p;
     });
-    toast(t('Sprungmarke „{name}“ gelöscht', { name: m.name }), {
+    toast(m.seq ? t('Einfache Sprungmarke {n} gelöscht', { n: m.seq }) : t('Sprungmarke „{name}“ gelöscht', { name: m.name }), {
       label: t('Rückgängig'),
       run: () => changeMarks(notebookId, (p) => (removed && p[removed.page] && !findMark(p, m.id) ? addMark(p, removed.page, removed.mark) : p)),
     });
@@ -855,6 +867,12 @@ export function EditorView({
 
   const saveMark = (notebookId: string, existing: EditableMark | null, v: { name: string; color: string; target: JumpTarget | null; back: boolean }) => {
     const place = store.get().markPlace;
+    if (existing?.seq) {
+      // Einfache Marke umfärben: in der neuen Farbe hinten anstellen
+      const seq = sameColor(existing.color, v.color) ? existing.seq : nextSeq(markOptions, v.color);
+      changeMarks(notebookId, (p) => updateMark(p, existing.id, (m) => ({ ...m, color: v.color, seq, name: String(seq) })));
+      return;
+    }
     const id = existing?.id ?? newId();
     const { target, back } = v;
     const self: JumpTarget = { markId: id, notebookId, name: v.name, notebook: lib.notebooks.find((n) => n.id === notebookId)?.title ?? meta.title };
@@ -867,7 +885,7 @@ export function EditorView({
     const sameDoc = back && target?.notebookId === notebookId;
     changeMarks(notebookId, (p) => (sameDoc ? linkBack(write(p), target!.markId, self) : write(p)));
     if (back && target && !sameDoc) changeMarks(target.notebookId, (p) => linkBack(p, target.markId, self));
-    if (!existing) setTools((s) => ({ ...s, mark: { color: v.color } }));
+    if (!existing) setTools((s) => ({ ...s, mark: { ...s.mark, color: v.color } }));
   };
 
   // Stabile Rückrufe, damit die Marken beim Scrollen nicht neu gerendert werden
@@ -881,7 +899,22 @@ export function EditorView({
     }),
     [meta.id],
   );
-  const editTarget = markEdit ?? (ui.markPlace ? { notebookId: meta.id, mark: null } : null);
+  const simpleMode = tools.mark.simple;
+  const markPlace = ui.markPlace;
+  const placeSimple = useRef<() => void>(() => {});
+  placeSimple.current = () => {
+    const place = store.get().markPlace;
+    store.set({ markPlace: null });
+    if (!place) return;
+    const color = tools.mark.color;
+    const seq = nextSeq(markOptions, color);
+    apply((p) => addMark(p, place.pageIndex, { id: newId(), x: place.x, y: place.y, name: String(seq), color, seq }));
+    toast(t('Einfache Sprungmarke {n} gesetzt', { n: seq }));
+  };
+  useEffect(() => {
+    if (markPlace && simpleMode) placeSimple.current();
+  }, [markPlace, simpleMode]);
+  const editTarget = markEdit ?? (ui.markPlace && !simpleMode ? { notebookId: meta.id, mark: null } : null);
 
   const openComments = pages?.reduce((n, p) => n + p.comments.filter((c) => !c.resolved).length, 0) ?? 0;
 
@@ -1386,6 +1419,8 @@ export function EditorView({
                 onTextStyle,
                 onStickyStyle,
                 markCount: markOptions.length,
+                markOptions,
+                onGoMark: (o: MarkOption) => void openMark(o.notebookId, o.markId),
                 onManageMarks: () => setMarkManager(true),
                 commentsOpen: ui.commentsOpen,
                 openComments,
@@ -1402,14 +1437,7 @@ export function EditorView({
             )}
           </ToolDock>
           {fullScreen && pages && (
-            <div className="slide-nav" data-testid="slide-nav">
-              <button onClick={() => showSlide(current - 1)} disabled={current <= 0} title={t('Vorherige Seite')} aria-label={t('Vorherige Seite')} data-testid="slide-prev">
-                <ChevronLeft size={24} strokeWidth={1.8} />
-              </button>
-              <button onClick={() => showSlide(current + 1)} disabled={current >= pages.length - 1} title={t('Nächste Seite')} aria-label={t('Nächste Seite')} data-testid="slide-next">
-                <ChevronRight size={24} strokeWidth={1.8} />
-              </button>
-            </div>
+            <SlideNav current={current} count={pages.length} onShow={showSlide} />
           )}
         </div>
         {ui.commentsOpen && commentsVisible && pages && (
@@ -1531,8 +1559,8 @@ export function EditorView({
             setMarkManager(false);
             void openMark(o.notebookId, o.markId);
           }}
-          onEdit={(o) => setMarkEdit({ notebookId: o.notebookId, mark: { id: o.markId, name: o.name, color: o.color, target: o.target } })}
-          onDelete={(o) => deleteMark(o.notebookId, { id: o.markId, name: o.name, color: o.color, target: o.target })}
+          onEdit={(o) => setMarkEdit({ notebookId: o.notebookId, mark: { id: o.markId, name: o.name, color: o.color, target: o.target, seq: o.seq } })}
+          onDelete={(o) => deleteMark(o.notebookId, { id: o.markId, name: o.name, color: o.color, target: o.target, seq: o.seq })}
           onClose={() => setMarkManager(false)}
         />
       )}
@@ -1546,7 +1574,7 @@ export function EditorView({
           onSave={(v) => saveMark(editTarget.notebookId, editTarget.mark, v)}
           onDelete={editTarget.mark ? () => deleteMark(editTarget.notebookId, editTarget.mark!) : undefined}
           onJump={
-            editTarget.mark?.target && editTarget.notebookId === meta.id
+            (editTarget.mark?.target || editTarget.mark?.seq) && editTarget.notebookId === meta.id
               ? () => {
                   setMarkManager(false);
                   void followMark(editTarget.mark!);

@@ -77,8 +77,8 @@ export interface ToolState {
   laser: { mode: 'dot' | 'trail'; color: string };
   /** Haftnotiz: Farbe und Schriftart für Tastatureingabe (gilt für neue und die gerade bearbeitete Notiz) */
   sticky: { color: string; font: FontId; opacity: number };
-  /** Sprungmarke: Farbe für neue Marken */
-  mark: { color: string };
+  /** Sprungmarke: Farbe für neue Marken; simple = einfache, durchnummerierte Marken (ohne Name/Ziel) */
+  mark: { color: string; simple: boolean };
   touch: TouchConfig;
   /** Zwei-Seiten-Modus: linke/rechte Display-Hälfte mit eigener Stift-Voreinstellung */
   dual: { enabled: boolean; left: SidePreset; right: SidePreset };
@@ -113,7 +113,7 @@ export const DEFAULT_TOOLS: ToolState = {
   text: { font: 'sans', size: 16, color: PALETTE.slate900, background: null, align: 'left' },
   laser: { mode: 'trail', color: PALETTE.crimson },
   sticky: { color: STICKY_COLORS[0], font: 'hand', opacity: 1 },
-  mark: { color: MARK_COLORS[0] },
+  mark: { color: MARK_COLORS[0], simple: false },
   touch: {
     twoFingerNav: true,
     tipDetect: false,

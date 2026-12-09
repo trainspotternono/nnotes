@@ -182,6 +182,8 @@ export interface JumpMark {
   name: string;
   color: string;
   target?: JumpTarget;
+  /** Einfache Sprungmarke: laufende Nummer innerhalb ihrer Farbe (springt zur nächsten Nummer derselben Farbe) */
+  seq?: number;
 }
 
 /** Eintrag im Verzeichnis der Sprungmarken eines Notizbuchs */
@@ -192,6 +194,8 @@ export interface MarkRef {
   /** Seitenindex */
   page: number;
   target?: JumpTarget;
+  /** Einfache Sprungmarke: laufende Nummer innerhalb ihrer Farbe */
+  seq?: number;
 }
 
 /** Verweis auf eine Seite einer importierten PDF-Datei (Datei liegt einmalig als Asset vor). */

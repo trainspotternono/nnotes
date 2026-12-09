@@ -31,12 +31,13 @@ export function normalizeMarks(raw: unknown): JumpMark[] | undefined {
         ...(tg && str(tg.markId) && str(tg.notebookId)
           ? { target: { markId: tg.markId, notebookId: tg.notebookId, name: String(tg.name ?? ''), notebook: String(tg.notebook ?? '') } }
           : {}),
+        ...(Number.isInteger(m.seq) && m.seq! > 0 ? { seq: m.seq } : {}),
       };
     });
   return marks.length ? marks : undefined;
 }
 
-export const markRefs = (pages: Page[]): MarkRef[] => pages.flatMap((p, page) => (p.marks ?? []).map((m) => ({ id: m.id, name: m.name, color: m.color, page, ...(m.target ? { target: m.target } : {}) })));
+export const markRefs = (pages: Page[]): MarkRef[] => pages.flatMap((p, page) => (p.marks ?? []).map((m) => ({ id: m.id, name: m.name, color: m.color, page, ...(m.target ? { target: m.target } : {}), ...(m.seq ? { seq: m.seq } : {}) })));
 
 export const sameRefs = (a: MarkRef[] = [], b: MarkRef[] = []) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -79,4 +80,32 @@ export function resolveJump(target: JumpTarget, ownPages: Page[], ownId: string,
   if (hit) return { kind: 'notebook', id: hit.id };
   if (others.some((n) => n.marks?.some((m) => m.id === target.markId))) return { kind: 'trashed' };
   return { kind: 'missing' };
+}
+
+// ------------------------------------------------------------ Einfache Sprungmarken
+/**
+ * Einfache Sprungmarken haben keinen Namen und kein festes Ziel, nur eine Farbe und eine laufende Nummer. Jede Farbe
+ * bildet eine eigene Kette über alle Dokumente der Bibliothek: 1 → 2 → 3 → … → zurück zur 1.
+ */
+export interface SimpleRef {
+  markId: string;
+  color: string;
+  seq?: number;
+}
+
+export const sameColor = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Alle einfachen Marken einer Farbe, nach Nummer sortiert */
+export function simpleChain<T extends SimpleRef>(all: T[], color: string): T[] {
+  return all.filter((m) => m.seq && sameColor(m.color, color)).sort((a, b) => a.seq! - b.seq!);
+}
+
+/** Nummer für die nächste neue Marke dieser Farbe (höchste vorhandene + 1) */
+export const nextSeq = (all: SimpleRef[], color: string): number => simpleChain(all, color).reduce((n, m) => Math.max(n, m.seq!), 0) + 1;
+
+/** Wohin springt Marke `seq`? Zur nächsthöheren Nummer derselben Farbe, nach der letzten wieder zur ersten; null = allein. */
+export function nextInChain<T extends SimpleRef>(all: T[], color: string, seq: number, markId: string): T | null {
+  const chain = simpleChain(all, color).filter((m) => m.markId !== markId);
+  if (!chain.length) return null;
+  return chain.find((m) => m.seq! > seq) ?? chain[0];
 }
