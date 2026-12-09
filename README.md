@@ -1,13 +1,12 @@
 # nNotes
 
-> Dieses Programm stellt eine kostenlose Alternative zum kommerziellen Programm "GoodNotes" dar.
-> Mich hat persönlich gestört, dass in GoodNotes for Windows alles langsam war aufgrund der Webapp.
-> Dann habe ich mithilfe Claude Code dieses Programm schreiben lassen.
+> nNotes ist eine kostenlose, schnelle Notiz-App für Windows.
+> Ich habe dieses Programm mithilfe von Claude Code schreiben lassen.
 > Ich bin kein Softwareentwickler, viel mehr ein Hardware-Guru mit Tendenzen zum nerdigen Eisenbahnwesen.
 > Eventuell hilft dieses Programm Studenten, ihre Dokumente auf Windows mit einem gescheiten Programm zu schreiben.
 > Eine Synchronisation mit den bekanntesten Cloud-Diensten und Nextcloud ist möglich.
 
-> **Hinweis:** nNotes ist ein unabhängiges Projekt und **nicht mit GoodNotes verbunden**, weder von GoodNotes unterstützt noch empfohlen. „GoodNotes“ ist eine Marke der jeweiligen Inhaber und wird hier nur zum Vergleich genannt.
+> **Hinweis:** nNotes ist von GoodNotes inspiriert, hat aber ansonsten keinen Bezug zu diesem Programm oder seinem Anbieter.
 
 > **Früher „pNotes“** (bis 0.4.x). Vorhandene Daten bleiben erhalten: Gibt es `%APPDATA%\pNotes\library`, nutzt nNotes genau diesen Ordner weiter; neue Installationen verwenden `%APPDATA%\nNotes`. `.pnotes`-Dateien lassen sich weiterhin öffnen, gespeichert wird als `.nnotes`. Der Standard-Sync-Ordner heißt jetzt `nNotes-Sync`; eingerichtete Syncs behalten ihren Ordner. Auf einem weiteren Gerät dann denselben Ordnernamen (z. B. `/pNotes-Sync`) eintragen.
 
